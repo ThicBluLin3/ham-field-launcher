@@ -490,3 +490,20 @@ func runningFile() string {
 	}
 	return windows.UTF16ToString(b[:n])
 }
+
+func osVersion() string {
+	v := windows.RtlGetVersion()
+	name, bits := "Windows 10", "32-bit"
+	if v.BuildNumber >= 22000 {
+		name = "Windows 11"
+	}
+	if os.Getenv("ProgramW6432") != "" {
+		bits = "64-bit"
+	}
+	_, err := os.Lstat(filepath.Join(os.Getenv("LOCALAPPDATA"), `Microsoft\WindowsApps\winget.exe`))
+	pack := "with winget"
+	if err != nil {
+		pack = "without winget"
+	}
+	return fmt.Sprintf("%s, build %d.%d.%d, %s, %s", name, v.MajorVersion, v.MinorVersion, v.BuildNumber, bits, pack)
+}

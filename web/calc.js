@@ -70,3 +70,24 @@ export function sunPoint(date) {
   const ra = Math.atan2(Math.cos(e) * Math.sin(l), Math.cos(l)) / rad, sidereal = (280.46061837 + 360.98564736629 * n) % 360;
   return { lat: Math.asin(Math.sin(e) * Math.sin(l)) / rad, lon: ((ra - sidereal) % 360 + 540) % 360 - 180 };
 }
+
+// Wire lengths in feet, from the usual 468 divided by MHz for a half wave.
+export function wire(mhz) {
+  if (!(mhz >= 0.1 && mhz <= 3000)) return null;
+  const half = 468 / mhz;
+  return { half, leg: half / 2, quarter: half / 2 };
+}
+export function feetInches(ft) {
+  let i = Math.round(ft * 24) / 2; // to the half inch
+  const f = Math.floor(i / 12); i -= f * 12;
+  const n = `${Math.floor(i)}${i % 1 ? "½" : ""}`.replace("0½", "½");
+  return [f ? `${f} ft` : "", i || !f ? `${n} in` : ""].filter(Boolean).join(" ");
+}
+// How much of a battery's rated capacity can be used.
+export const batteries = [["lfp", "LiFePO4 (lithium iron)", .9], ["ion", "Lithium-ion", .9], ["agm", "Sealed lead-acid, AGM or gel", .5]];
+// Hours from amp-hours, the usable part, amps on receive and transmit, and the
+// part of the time (0 to 1) spent transmitting.
+export function batteryHours(ah, usable, rx, tx, duty) {
+  const amps = rx * (1 - duty) + tx * duty;
+  return ah > 0 && rx > 0 && tx > 0 && duty >= 0 && duty <= 1 ? { amps, hours: ah * usable / amps } : null;
+}

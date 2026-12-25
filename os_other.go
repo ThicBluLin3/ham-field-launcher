@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // Stand-ins so the program can be tested away from Windows. HFL_TEST_ROOT
@@ -45,6 +46,24 @@ func wingetInstall(_, _ string) error   { return nil }
 func wingetUpgrades() ([]wingetRow, error) {
 	b, _ := os.ReadFile(filepath.Join(os.Getenv("HFL_TEST_ROOT"), "winget.txt"))
 	return parseWinget(string(b)), nil
+}
+
+func osVersion() string { return "Not Windows" }
+
+// serialPorts reads a pretend list: port, then the device's name.
+func serialPorts() []GPSPort {
+	out := []GPSPort{}
+	b, _ := os.ReadFile(filepath.Join(os.Getenv("HFL_TEST_ROOT"), "ports.txt"))
+	for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		if p, n, ok := strings.Cut(l, " "); ok {
+			out = append(out, GPSPort{p, n})
+		}
+	}
+	return out
+}
+
+func openSerial(port string, _ uint32) (serialPort, error) {
+	return os.OpenFile(filepath.Join(os.Getenv("HFL_TEST_ROOT"), port), os.O_RDWR, 0) // a named pipe
 }
 
 func runningFile() string { return "" }

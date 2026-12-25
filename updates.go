@@ -50,6 +50,9 @@ var sources = map[string]source{
 	"wsjtx":       {sf: "wsjt", sfPath: "/", wingetID: "JoeTaylor.WSJT-X"},
 	"winlink":     {wingetID: "Winlink.WinlinkExpress"},
 	"gridtracker": {gitlab: "gridtracker.org/gridtracker2"},
+	"tqsl":        {wingetID: "AmericanRadioRelayLeague.TrustedQSL"},
+	"potacat":     {github: "Waffleslop/POTACAT"},
+	"graywolf":    {github: "chrissnell/graywolf"},
 	"js8call":     {github: "JS8Call-improved/JS8Call-improved"},
 }
 

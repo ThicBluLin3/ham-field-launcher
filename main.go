@@ -61,6 +61,9 @@ func main() {
 		}
 	}
 
+	if !resuming { // kept for Get help, in case the last run ended badly
+		os.Rename(filepath.Join(dir, "launcher.log"), filepath.Join(dir, "launcher-before.log"))
+	}
 	if f, err := os.OpenFile(filepath.Join(dir, "launcher.log"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644); err == nil {
 		log.SetOutput(io.MultiWriter(f, os.Stderr))
 	}

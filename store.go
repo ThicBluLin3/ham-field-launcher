@@ -22,6 +22,7 @@ type Settings struct {
 	KeepOld   bool     `json:"keepOld"`   // do not update the launcher itself
 	KeepCalls bool     `json:"keepCalls"` // do not update the callsign lists every week
 	Guide     Guide    `json:"guide"`
+	GPS       GPSPort  `json:"gps"` // the receiver the user chose
 }
 
 // Guide is what the user answered on the Getting started page.

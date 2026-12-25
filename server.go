@@ -87,6 +87,7 @@ func (s *server) handler() http.Handler {
 		v.KeepOld = s.store.Conf.Settings.KeepOld
 		v.KeepCalls = s.store.Conf.Settings.KeepCalls
 		v.Guide = s.store.Conf.Settings.Guide
+		v.GPS = s.store.Conf.Settings.GPS
 		s.store.Conf.Settings = v
 		return v, s.store.saveConf()
 	}))
@@ -181,11 +182,42 @@ func (s *server) handler() http.Handler {
 	m.HandleFunc("POST /api/calls/stop", s.free(func(r *http.Request) (any, error) { s.calls.stop(); return s.calls.view(), nil }))
 	m.HandleFunc("GET /api/clock", s.free(func(r *http.Request) (any, error) {
 		d, err := clockOffset(ntpHosts)
-		if err != nil {
-			return nil, errors.New("no time server could be reached")
+		if err == nil {
+			return map[string]any{"slowBySeconds": d.Seconds(), "source": "internet"}, nil
 		}
-		return map[string]any{"slowBySeconds": d.Seconds(), "checked": time.Now()}, nil
+		s.store.mu.Lock()
+		gps := s.store.Conf.Settings.GPS
+		s.store.mu.Unlock()
+		if gps.Port != "" {
+			if fix, err := readGPS(gps, 15*time.Second); err == nil {
+				return map[string]any{"slowBySeconds": fix.SlowBySeconds, "source": "gps"}, nil
+			}
+		}
+		return nil, errors.New("no time server could be reached")
 	}))
+	m.HandleFunc("GET /api/gps", s.free(func(r *http.Request) (any, error) { return serialPorts(), nil }))
+	m.HandleFunc("POST /api/gps", s.free(func(r *http.Request) (any, error) {
+		var v GPSPort
+		if err := body(r, &v); err != nil {
+			return nil, err
+		}
+		fix, err := readGPS(v, 25*time.Second)
+		if err != nil && err != errNoFix {
+			return nil, err
+		}
+		s.store.mu.Lock()
+		defer s.store.mu.Unlock()
+		s.store.Conf.Settings.GPS = v // it is a GPS, with or without a fix
+		if err2 := s.store.saveConf(); err == nil {
+			err = err2
+		}
+		return map[string]any{"fix": fix, "gps": v}, err
+	}))
+	m.HandleFunc("POST /api/gps/forget", s.api(func(r *http.Request) (any, error) {
+		s.store.Conf.Settings.GPS = GPSPort{}
+		return s.store.Conf.Settings, s.store.saveConf()
+	}))
+	m.HandleFunc("GET /api/help", s.free(func(r *http.Request) (any, error) { return s.helpReport(), nil }))
 	m.HandleFunc("GET /api/updates", s.free(func(r *http.Request) (any, error) { return s.up.view(), nil }))
 	m.HandleFunc("POST /api/updates/check", s.free(func(r *http.Request) (any, error) { s.up.check(); return s.up.view(), nil }))
 	m.HandleFunc("POST /api/updates/install", s.free(func(r *http.Request) (any, error) {

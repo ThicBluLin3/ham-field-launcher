@@ -1,4 +1,4 @@
-import { gridToLatLon, latLonToGrid, path, sun, isDay, bandOf, bandNames, reportRow } from "./calc.js";
+import { gridToLatLon, latLonToGrid, path, sun, isDay, bandOf, bandNames, reportRow, wire, feetInches, batteries, batteryHours } from "./calc.js";
 import { SpotMap } from "./map.js";
 import { RadarMap, stamp } from "./radar.js";
 import { plan, autoDone, licenses, uses, radios } from "./guide.js";
@@ -69,11 +69,11 @@ $("#idstop").onclick = () => { idStart = 0; };
 async function checkClock() {
   const c = $("#clock");
   try {
-    const { slowBySeconds: s } = await api("clock");
-    const off = Math.abs(s);
+    const { slowBySeconds: s, source } = await api("clock");
+    const off = Math.abs(s), gps = source === "gps";
     c.className = "chip" + (off > 1 ? " warn" : "");
-    c.textContent = off < .1 ? "Clock is exact" : `Clock is ${off < 100 ? off.toFixed(1) : Math.round(off)} s ${s > 0 ? "slow" : "fast"}`;
-    c.title = off > 1 ? "FT8 and FT4 need the clock within about 1 second. In Windows: Settings > Time & language > Date & time > Sync now." : "Checked against a time server. Click to check again.";
+    c.textContent = gps && off <= 1 ? "Clock is right (GPS)" : off < .1 ? "Clock is exact" : `Clock is ${off < 100 ? off.toFixed(1) : Math.round(off)} s ${s > 0 ? "slow" : "fast"}`;
+    c.title = off > 1 ? "FT8 and FT4 need the clock within about 1 second. In Windows: Settings > Time & language > Date & time > Sync now." + (gps ? " Without internet, set the time there by hand to match the GPS." : "") : gps ? "Checked against your USB GPS, to within about half a second. Click to check again." : "Checked against a time server. Click to check again.";
   } catch { c.className = "chip"; c.textContent = "Clock not checked"; c.title = "No time server could be reached. Compare the UTC clock with WWV or a GPS receiver. Click to try again."; }
 }
 $("#clock").onclick = checkClock;
@@ -107,7 +107,7 @@ function thunder() {
 const pages = {
   start: ["Getting started", startPage], rig: ["Radio setup", rigPage],
   launch: ["Launch", launchPage], pc: ["This PC", pcPage], updates: ["Updates", updatesPage], weather: ["Weather", weatherPage], bands: ["Bands", bandsPage], spots: ["Spots", spotsPage],
-  calls: ["Callsigns", callsPage], contacts: ["Contacts", contactsPage], net: ["Net log", netPage], lists: ["Checklists", listsPage], ref: ["Frequencies", refPage], tools: ["Grid tools", toolsPage], setup: ["Setup", setupPage],
+  calls: ["Callsigns", callsPage], contacts: ["Contacts", contactsPage], net: ["Net log", netPage], lists: ["Checklists", listsPage], ref: ["Frequencies", refPage], tools: ["Calculators", toolsPage], setup: ["Setup", setupPage], help: ["Get help", helpPage],
 };
 $("nav").innerHTML = Object.entries(pages).map(([k, [n]]) => `<button data-t="${k}">${n}</button>`).join("");
 on("button", "click", e => go(e.target.dataset.t), $("nav"));
@@ -661,14 +661,27 @@ function refPage() {
 
 function toolsPage() {
   const h = here();
-  page.innerHTML = `<h1>Grid tools</h1><div class="panel"><h2>Distance and heading</h2><div class="row"><label style="width:160px">From grid<input id="a" class="up" value="${esc(S.settings.grid)}"></label><label style="width:160px">To grid<input id="b" class="up" placeholder="FN31pr"></label></div><p id="o1" style="margin-top:12px"></p></div>
-  <div class="panel"><h2>Coordinates to grid</h2><div class="row"><label style="width:160px">Latitude<input id="la" value="${h ? h.lat : ""}" placeholder="39.7392"></label><label style="width:160px">Longitude<input id="lo" value="${h ? h.lon : ""}" placeholder="-104.9903"></label></div><p id="o2" style="margin-top:12px"></p></div><p class="dim">West longitudes and south latitudes are negative.</p>`;
+  page.innerHTML = `<h1>Calculators</h1><div class="panel"><h2>Distance and heading</h2><div class="row"><label style="width:160px">From grid<input id="a" class="up" value="${esc(S.settings.grid)}"></label><label style="width:160px">To grid<input id="b" class="up" placeholder="FN31pr"></label></div><p id="o1" style="margin-top:12px"></p></div>
+  <div class="panel"><h2>Coordinates to grid</h2><div class="row"><label style="width:160px">Latitude<input id="la" value="${h ? h.lat : ""}" placeholder="39.7392"></label><label style="width:160px">Longitude<input id="lo" value="${h ? h.lon : ""}" placeholder="-104.9903"></label></div><p id="o2" style="margin-top:12px"></p></div><p class="dim">West longitudes and south latitudes are negative.</p>
+  <div class="panel"><h2>Wire antenna length</h2><div class="row"><label style="width:160px">Frequency in MHz<input id="mhz" inputmode="decimal" value="7.2"></label></div><div id="o3" style="margin-top:12px"></div></div>
+  <div class="panel"><h2>How long will my battery last?</h2><div class="row">
+  <label style="width:240px">Battery type<select id="bt">${batteries.map(([k, n]) => `<option value="${k}">${n}</option>`).join("")}</select></label><label style="width:140px">Amp-hours (Ah)<input id="ah" inputmode="decimal" value="20"></label>
+  <label style="width:240px">Radio<select id="br"><option value="0.5 3">Low power, about 10 W</option><option value="1.5 20">Full size, about 100 W</option><option value="0.5 10">Car radio for 2 m and 70 cm, about 50 W</option></select></label></div>
+  <div class="row" style="margin-top:10px"><label style="width:160px">Amps on receive<input id="rx" inputmode="decimal" value="0.5"></label><label style="width:160px">Amps on transmit<input id="tx" inputmode="decimal" value="3"></label><label style="width:300px">How much you transmit<select id="du"><option value="0.1">Mostly listening (10%)</option><option value="0.3">Calling CQ or running a net (30%)</option><option value="0.5">FT8, or long messages (50%)</option></select></label></div>
+  <p id="o4" style="margin-top:12px" role="status"></p><p class="small dim">The amps are typical guesses. Your radio's manual lists the real ones, and lower power usually draws less. Add the PC's own use if it charges from the same battery. Cold weather shortens the time.</p></div>`;
+  const n = s => parseFloat($(s).value);
+  $("#br").onchange = () => { [$("#rx").value, $("#tx").value] = $("#br").value.split(" "); };
   const f = () => {
     const a = gridToLatLon($("#a").value), b = gridToLatLon($("#b").value); let s = "Enter two grid squares, such as DM79 or FN31pr.";
     if (a && b) { const p = path(a, b), r = path(b, a); s = `<b>${Math.round(p.km * .621371)} miles (${Math.round(p.km)} km), beam heading ${Math.round(p.deg) % 360}°.</b> Return path ${Math.round(r.deg) % 360}°. Headings are from true north.`; }
     $("#o1").innerHTML = s;
     const la = parseFloat($("#la").value), lo = parseFloat($("#lo").value);
     $("#o2").innerHTML = Math.abs(la) <= 90 && Math.abs(lo) <= 180 ? `<b>${latLonToGrid(la, lo)}</b> (8 characters: ${latLonToGrid(la, lo, 8)})` : "Enter decimal degrees.";
+    const w = wire(n("#mhz")), both = v => `<b>${feetInches(v)}</b> (${(v * .3048).toFixed(2)} m)`;
+    $("#o3").innerHTML = w ? `<table><tr><td>Half-wave dipole, end to end</td><td>${both(w.half)}</td></tr><tr><td>Each side of the dipole</td><td>${both(w.leg)}</td></tr><tr><td>End-fed half wave</td><td>${both(w.half)}</td></tr><tr><td>Quarter-wave vertical, and each radial</td><td>${both(w.quarter)}</td></tr></table><p class="small dim">Cut the wire a little long, then trim it while you watch the SWR. Height, insulation and nearby objects change the length.</p>` : "Enter a frequency in MHz, such as 7.2 or 146.52.";
+    const t = batteryHours(n("#ah"), batteries.find(x => x[0] === $("#bt").value)[2], n("#rx"), n("#tx"), n("#du"));
+    if (!t) $("#o4").textContent = "Enter the battery's amp-hours and the radio's amps.";
+    else { const m = Math.round(t.hours * 6) * 10, end = new Date(Date.now() + m * 6e4); $("#o4").innerHTML = `<b>About ${[m >= 60 && `${Math.floor(m / 60)} h`, (m % 60 || m < 60) && `${m % 60} min`].filter(Boolean).join(" ")}.</b> ${m < 1440 ? `Starting now with a full battery, until about ${hm(end)}.` : ""} The average draw is ${t.amps.toFixed(1)} A, using ${Math.round(batteries.find(x => x[0] === $("#bt").value)[2] * 100)}% of the battery so it is not harmed.`; }
   };
   page.oninput = e => { if (tab === "tools") f(e); }; f();
 }
@@ -679,6 +692,7 @@ function setupPage() {
   <div class="row"><label style="flex:1">Callsign<input class="up" name="callsign" value="${esc(s.callsign)}" autocomplete="off"></label><label style="flex:2">Your name, for forms<input name="operator" value="${esc(s.operator)}"></label></div>
   <div class="row"><label style="flex:1">Grid square<input name="grid" value="${esc(s.grid)}" placeholder="DM79mr"></label><label style="flex:1">Latitude<input name="lat" value="${s.lat ?? ""}"></label><label style="flex:1">Longitude<input name="lon" value="${s.lon ?? ""}"></label></div>
   <div class="row mid"><button type="button" class="btn" id="geo">Use this PC's location</button><span class="small dim">Needs Windows location turned on, and usually internet.</span></div>
+  <div id="gps"></div>
   <label style="max-width:260px">Screen<select name="theme">${[["day", "Day, for sunlight"], ["night", "Night, dark"], ["red", "Red, keeps night vision"]].map(([v, n]) => `<option value="${v}" ${s.theme === v ? "selected" : ""}>${n}</option>`).join("")}</select></label>
   <label class="check"><input type="checkbox" name="sound" ${s.sound ? "checked" : ""}>Beep when it is time to ID</label><p class="small dim" style="margin:-8px 0 0">Leave this off if Windows plays sound through your radio interface. The beep could go out over the air.</p>
   <div class="row mid"><button class="btn main">Save</button><button type="button" class="link" id="guide">Open Getting started</button></div></form>
@@ -692,7 +706,7 @@ function setupPage() {
   f.lat.oninput = f.lon.oninput = () => { const a = parseFloat(f.lat.value), o = parseFloat(f.lon.value); if (Math.abs(a) <= 90 && Math.abs(o) <= 180) f.grid.value = latLonToGrid(a, o); };
   f.theme.onchange = () => document.documentElement.dataset.theme = f.theme.value;
   on("#geo", "click", () => new Promise((ok, no) => navigator.geolocation.getCurrentPosition(p => { f.lat.value = p.coords.latitude.toFixed(4); f.lon.value = p.coords.longitude.toFixed(4); f.lat.oninput(); toast("Location filled in. Press Save."); ok(); }, () => no(new Error("Windows did not give a location. Type your grid square instead.")), { timeout: 15000 })));
-  on("#open", "click", () => api("openfolder", {})); on("#guide", "click", async () => { S.settings = await api("guide", { ...S.settings.guide, hidden: false }); navGuide(); go("start"); });
+  gpsPanel(f); on("#open", "click", () => api("openfolder", {})); on("#guide", "click", async () => { S.settings = await api("guide", { ...S.settings.guide, hidden: false }); navGuide(); go("start"); });
   f.onsubmit = run(async e => {
     e.preventDefault(); const d = Object.fromEntries(new FormData(f)), num = v => v.trim() === "" ? null : Number(v);
     if (d.grid.trim() && !gridToLatLon(d.grid)) throw new Error("That grid square is not valid. Use 4 or 6 characters, such as DM79 or DM79mr.");
@@ -701,6 +715,51 @@ function setupPage() {
     me(); toast("Saved."); delete feed.weather; alertBar(); await load("weather"); redraw("launch"); redraw("weather");
   });
 }
+// Ports are only listed here, never tried: opening a radio interface's port can
+// key the radio.
+const radioPort = /CP210|CH34|FTDI|USB Serial Port|Silicon Labs|Icom|Yaesu|Kenwood|SCU|RIGblaster|Bluetooth/i;
+async function gpsPanel(f) {
+  const ports = await api("gps").catch(() => []), el = $("#gps"); if (!el) return;
+  const saved = S.settings.gps?.port ? S.settings.gps : null, same = p => saved && p.port === saved.port && p.name === saved.name;
+  const guess = ports.find(same) || ports.find(p => /gps|gnss|u-?blox|globalsat/i.test(p.name));
+  el.innerHTML = `<details ${saved ? "open" : ""}><summary>Use a USB GPS</summary><p>A USB GPS gives your location and checks the PC's clock without internet.</p>
+  ${ports.length ? `<div class="row"><label style="flex:1">Which one is the GPS?<select id="gport"><option value="">Choose the GPS</option>${ports.map((p, i) => `<option value="${i}" ${p === guess ? "selected" : ""}>${esc(p.name)} (${esc(p.port)})</option>`).join("")}</select></label></div><p id="gwarn" class="Poor" hidden>This looks like a cable or a radio interface. Reading it could make a connected radio transmit. If it is not your GPS, choose another. If you are not sure, turn the radio off first.</p>
+  <div class="row mid" style="margin-top:10px"><button type="button" class="btn" id="gread">Read the GPS</button>${saved ? `<button type="button" class="link" id="gforget">Stop using it</button>` : ""}<span id="gsay" class="small dim" role="status"></span></div>`
+      : `<p>No GPS was found. Plug it in, then <button type="button" class="link" id="gagain">look again</button>. If Windows already uses it as a location sensor, press "Use this PC's location" instead.</p>`}</details>`;
+  const pick = () => ports[$("#gport").value], warn = () => { $("#gwarn").hidden = !pick() || !radioPort.test(pick().name) || same(pick()); };
+  if (ports.length) { $("#gport").onchange = warn; warn(); }
+  on("#gagain", "click", () => gpsPanel(f), el);
+  on("#gforget", "click", async () => { S.settings = await api("gps/forget", {}); await gpsPanel(f); toast("The GPS is no longer used."); }, el);
+  on("#gread", "click", async () => {
+    if (!pick()) throw new Error("Choose which one is the GPS first.");
+    $("#gsay").textContent = "Reading. This can take 30 seconds.";
+    try {
+      const { fix, gps } = await api("gps", pick()); S.settings.gps = gps; const late = Math.abs(fix.slowBySeconds);
+      if (!$("#gsay")) return;
+      f.lat.value = fix.lat.toFixed(4); f.lon.value = fix.lon.toFixed(4); f.lat.oninput();
+      $("#gsay").textContent = `You are in ${f.grid.value}, from ${fix.satellites} satellites. ${late <= 1 ? "The PC clock is right." : `The PC clock is ${late < 100 ? late.toFixed(1) : Math.round(late)} seconds ${fix.slowBySeconds > 0 ? "slow" : "fast"}.`}`;
+      toast("Location filled in. Press Save.");
+    } catch (e) { if ($("#gsay")) $("#gsay").textContent = ""; throw e; }
+  }, el);
+}
+
+async function helpPage() {
+  page.innerHTML = `<h1>Get help</h1><h2>Try these first</h2><dl class="fix">
+  <dt>A program does not install</dt><dd>Check the internet connection, close the program if it is open, and try again. If Windows asks for permission, press Yes. You can also use the program's own download page.</dd>
+  <dt>A program is installed, but not shown</dt><dd>On the Launch page, press Search this PC again.</dd>
+  <dt>The radio does not work with a program</dt><dd><button class="link" data-go="rig">Open Radio setup</button> and check each step for your radio.</dd></dl>
+  <h2>Make a report</h2><p>If that did not help, send this report to whoever helps you with the launcher. It lists the versions, the programs that were found, and recent problems.</p>
+  <p><b>Nothing is sent by itself.</b> Your callsign, name, location, contacts and channels are left out. Read it through before you share it, and delete anything you want to keep private.</p>
+  <label>What were you trying to do, and what happened?<textarea id="what" rows="3"></textarea></label>
+  <label style="margin-top:12px">The report<textarea id="report" rows="16" spellcheck="false" style="font-family:monospace;font-size:13px">Making the report</textarea></label>
+  <div class="row mid" style="margin-top:12px"><button class="btn main" id="copy">Copy it all</button><button class="btn" id="save">Save as a file</button><button class="link" data-url="https://github.com/ThicBluLin3/ham-field-launcher/issues">Post it on GitHub</button></div><p class="small dim">Posts on GitHub are public, and need a free account.</p>`;
+  const all = () => `What happened:\n${$("#what").value.trim() || "(not filled in)"}\n\n${$("#report").value}`;
+  on("[data-go]", "click", e => go(e.target.dataset.go)); on("[data-url]", "click", e => api("open", { url: e.target.dataset.url }));
+  on("#copy", "click", async () => { await navigator.clipboard.writeText(all()); toast("Copied. Paste it into an email or message."); });
+  on("#save", "click", () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([all().replace(/\r?\n/g, "\r\n")], { type: "text/plain" })); a.download = `launcher-report-${new Date().toISOString().slice(0, 10)}.txt`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4); toast("Saved in your Downloads folder."); });
+  const t = await api("help").catch(e => "The report could not be made: " + e.message), el = $("#report"); if (el) el.value = t;
+}
+
 function me() {
   const s = S.settings; document.documentElement.dataset.theme = s.theme || "day";
   $("#call").textContent = s.callsign || ""; $("#where").textContent = s.grid || "No location set";
