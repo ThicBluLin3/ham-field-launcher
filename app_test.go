@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"compress/gzip"
+	"crypto/md5"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
@@ -766,5 +767,40 @@ func TestCallsigns(t *testing.T) {
 	newCallbook(dir, newFeeds(dir))
 	if f, _ := filepath.Glob(filepath.Join(c.dir, "ham*")); len(f) != 1 {
 		t.Errorf("left on disk: %v", f)
+	}
+}
+
+// Install puts a program on the PC only from a source that can be checked.
+func TestInstallNew(t *testing.T) {
+	dir, body := t.TempDir(), []byte("installer")
+	sum := md5.Sum(body)
+	good := true
+	src := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/rss") {
+			fmt.Fprintf(w, `<rss xmlns:media="http://search.yahoo.com/mrss/"><channel><item><title>/flrig/flrig-2.0.13_setup.exe</title><link>http://%s/get/flrig.exe</link><media:content filesize="%d"><media:hash algo="md5">%x</media:hash></media:content></item></channel></rss>`, r.Host, len(body), sum)
+		} else if good {
+			w.Write(body)
+		} else {
+			io.WriteString(w, "tampered!")
+		}
+	}))
+	defer src.Close()
+	defer func(s string) { sfBase = s }(sfBase)
+	sfBase = src.URL
+	have := []Program{{ID: "fldigi", Found: true}}
+	u := newUpdater(dir, newFeeds(dir), func() []Program { return have }, nil)
+	for id, want := range map[string]string{"flrig": "", "fldigi": "already", "chirp": "cannot install", "nonsense": "cannot install"} {
+		err := u.installNew(id)
+		if want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {
+			t.Errorf("%s: %v", id, err)
+		}
+	}
+	good = false
+	if err := u.installNew("flrig"); err == nil || !strings.Contains(err.Error(), "checksum") {
+		t.Errorf("tampered: %v", err)
+	}
+	u.work.Lock()
+	if err := u.installNew("flrig"); err == nil || !strings.Contains(err.Error(), "Try again") {
+		t.Errorf("while busy: %v", err)
 	}
 }

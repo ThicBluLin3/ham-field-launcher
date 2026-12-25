@@ -344,10 +344,11 @@ func wingetUpgrades() ([]wingetRow, error) {
 	return rows, nil
 }
 
-func wingetInstall(id string) error {
-	out, err := winget(45*time.Minute, "upgrade", "--id", id, "--exact", "--source", "winget", "--silent", "--accept-package-agreements", "--disable-interactivity")
+// wingetInstall runs winget with the verb install or upgrade.
+func wingetInstall(verb, id string) error {
+	out, err := winget(45*time.Minute, verb, "--id", id, "--exact", "--source", "winget", "--silent", "--accept-package-agreements", "--disable-interactivity")
 	if err != nil {
-		log.Printf("winget upgrade %s: %v\n%s", id, err, out)
+		log.Printf("winget %s %s: %v\n%s", verb, id, err, out)
 		return errors.New("Windows could not install it")
 	}
 	return nil

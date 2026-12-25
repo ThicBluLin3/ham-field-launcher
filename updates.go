@@ -451,6 +451,56 @@ func (u *updater) installAll() {
 	}
 }
 
+// installs reports whether the launcher can install the program by itself.
+func (s source) installs() bool { return s.silent || s.wingetID != "" }
+
+// installNew puts a program on the PC that is not there yet, because the user
+// pressed Install.
+func (u *updater) installNew(id string) error {
+	n := slices.IndexFunc(catalogue, func(k known) bool { return k.id == id })
+	src := sources[id]
+	if n < 0 || !src.installs() {
+		return errors.New("the launcher cannot install that program. Use its download page")
+	}
+	name := catalogue[n].name
+	if !u.work.TryLock() {
+		return errors.New("another program is being checked or installed. Try again in a minute")
+	}
+	defer u.work.Unlock()
+	if !u.installing.TryLock() {
+		return errors.New("the launcher is restarting")
+	}
+	defer u.installing.Unlock()
+	for _, p := range u.list() {
+		if p.ID == id && p.Found {
+			return errors.New(name + " is already on this PC")
+		}
+	}
+	u.setBusy("Installing " + name)
+	defer u.setBusy("")
+	var err error
+	if src.wingetID != "" {
+		err = wingetInstall("install", src.wingetID)
+	} else {
+		var rel release
+		if rel, _, err = u.latest(src); err == nil {
+			if rel.file == "" || rel.md5 == "" {
+				return errors.New(name + " has no installer that can be checked. Use its download page")
+			}
+			var file string
+			if file, err = u.download(UpdateItem{ID: id, Name: name, File: rel.file, MD5: rel.md5, Size: rel.size}); err == nil {
+				err = runInstaller(file, "/S")
+				os.Remove(file)
+			}
+		}
+	}
+	if err != nil {
+		return errors.New(name + " was not installed: " + plainError(err))
+	}
+	u.note(name + " was installed.")
+	return nil
+}
+
 func (u *updater) install(id string) error {
 	u.work.Lock()
 	defer u.work.Unlock()
@@ -479,7 +529,7 @@ func (u *updater) install(id string) error {
 	defer u.setBusy("")
 	var err error
 	if it.Winget != "" {
-		err = wingetInstall(it.Winget)
+		err = wingetInstall("upgrade", it.Winget)
 	} else {
 		var file string
 		if file, err = u.download(it); err == nil {

@@ -101,6 +101,7 @@ type Program struct {
 	Chosen  bool     `json:"chosen"` // the user picked the path
 	Found   bool     `json:"found"`
 	Running bool     `json:"running"`
+	Install bool     `json:"install"` // the launcher can install it
 	exe     string
 }
 
@@ -183,7 +184,7 @@ func listPrograms(edits []ProgramEdit, apps []App) []Program {
 	}
 	var out []Program
 	for _, k := range catalogue {
-		p := Program{ID: k.id, Name: k.name, Desc: k.desc, Group: k.group, URL: k.url, Kits: k.kits, exe: k.exe}
+		p := Program{ID: k.id, Name: k.name, Desc: k.desc, Group: k.group, URL: k.url, Kits: k.kits, Install: sources[k.id].installs(), exe: k.exe}
 		if e, ok := byID[k.id]; ok {
 			p.Path, p.Args, p.Dir, p.Kits, p.Hidden = e.Path, e.Args, e.Dir, e.Kits, e.Hidden
 			p.Chosen = e.Path != ""

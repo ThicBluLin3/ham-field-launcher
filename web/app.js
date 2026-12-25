@@ -1,6 +1,7 @@
 import { gridToLatLon, latLonToGrid, path, sun, isDay, bandOf, bandNames, reportRow } from "./calc.js";
 import { SpotMap } from "./map.js";
 import { RadarMap, stamp } from "./radar.js";
+import { plan, autoDone, licenses, uses, radios } from "./guide.js";
 import { frequencies, phone, weatherRadio, timeStations, bandGuide } from "./reference.js";
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -103,11 +104,13 @@ function thunder() {
 
 // ---- pages --------------------------------------------------------------
 const pages = {
+  start: ["Getting started", startPage],
   launch: ["Launch", launchPage], pc: ["This PC", pcPage], updates: ["Updates", updatesPage], weather: ["Weather", weatherPage], bands: ["Bands", bandsPage], spots: ["Spots", spotsPage],
   calls: ["Callsigns", callsPage], contacts: ["Contacts", contactsPage], net: ["Net log", netPage], lists: ["Checklists", listsPage], ref: ["Frequencies", refPage], tools: ["Grid tools", toolsPage], setup: ["Setup", setupPage],
 };
 $("nav").innerHTML = Object.entries(pages).map(([k, [n]]) => `<button data-t="${k}">${n}</button>`).join("");
 on("button", "click", e => go(e.target.dataset.t), $("nav"));
+const navGuide = () => { $("nav [data-t=start]").hidden = !!S.settings.guide?.hidden; };
 function go(t) {
   if (t !== tab) { editNet = null; editQSO = null; }
   tab = t;
@@ -141,13 +144,13 @@ function launchPage() {
   ${groups.map(g => `<h2>${esc(g)}</h2><div class="progs">${have.filter(p => p.group === g).map(p => `<div class="prog"><button data-run="${esc(p.id)}"><b>${esc(p.name)}</b><span>${esc(p.desc || p.path)}</span>${p.running ? "<em>Running</em>" : ""}</button><button class="more" data-edit="${esc(p.id)}" aria-label="Edit ${esc(p.name)}">Edit</button></div>`).join("")}</div>`).join("")}
   ${have.length ? "" : `<div class="panel"><h2>No ham programs were found on this PC</h2><p>Install one from the list below, or point the launcher at a program you already have.</p></div>`}
   <p style="margin-top:16px"><button class="btn" id="add">Add a program</button> <button class="btn" id="scan">Search this PC again</button> <button class="btn" data-go="pc">See everything installed</button></p>
-  ${miss.length ? `<details ${have.length ? "" : "open"}><summary>Not found on this PC (${miss.length})</summary><div class="scroll"><table>${miss.map(p => `<tr><td><b>${esc(p.name)}</b><br><span class="small dim">${esc(p.desc)}${p.chosen ? " The file you chose is no longer there." : ""}</span></td><td class="n" style="text-align:right">${p.url ? `<button class="link" data-url="${esc(p.url)}">Get it</button>` : ""}<button class="link" data-edit="${esc(p.id)}">I have it</button></td></tr>`).join("")}</table></div></details>` : ""}
+  ${miss.length ? `<details ${have.length ? "" : "open"}><summary>Not found on this PC (${miss.length})</summary><div class="scroll"><table>${miss.map(p => `<tr><td><b>${esc(p.name)}</b><br><span class="small dim">${esc(p.desc)}${p.chosen ? " The file you chose is no longer there." : ""}</span></td><td class="n" style="text-align:right">${p.install ? `<button class="link" data-install="${esc(p.id)}">Install</button>` : ""}${p.url ? `<button class="link" data-url="${esc(p.url)}">${p.install ? "Its page" : "Get it"}</button>` : ""}<button class="link" data-edit="${esc(p.id)}">I have it</button></td></tr>`).join("")}</table></div></details>` : ""}
   ${hidden.length ? `<details><summary>Hidden (${hidden.length})</summary>${hidden.map(p => `<button class="link" data-edit="${esc(p.id)}">${esc(p.name)}</button>`).join("")}</details>` : ""}
   </div><aside>${sideBar()}</aside></div>`;
   on("[data-go]", "click", e => go(e.target.dataset.go));
   on("[data-url]", "click", e => api("open", { url: e.target.dataset.url }));
   on("[data-edit]", "click", e => editProgram(programs.find(p => p.id === e.target.dataset.edit)));
-  on("#add", "click", () => editProgram(null));
+  on("#add", "click", () => editProgram(null)); installButtons();
   on("#scan", "click", e => rescan(e.target));
   on("[data-run]", "click", e => launch({ id: e.currentTarget.dataset.run }));
   on("[data-kit]", "click", e => launch({ kit: e.currentTarget.dataset.kit }, e.currentTarget));
@@ -259,7 +262,7 @@ function pcList() {
 }
 
 async function loadPrograms() {
-  try { const p = await api("programs"); const same = JSON.stringify(p) === JSON.stringify(programs); programs = p; if (!same) redraw("launch"); } catch { }
+  try { const p = await api("programs"); const same = JSON.stringify(p) === JSON.stringify(programs); programs = p; if (!same) { redraw("launch"); redraw("start"); } } catch { }
 }
 
 function ask(html, onOK) {
@@ -522,6 +525,45 @@ function listsPage() {
     const was = new Set(l.items.filter((_, i) => l.done[i])); l.items = d.get("t").split("\n").map(x => x.trim()).filter(Boolean); l.done = l.items.map(x => was.has(x)); await save(); listsPage(); }); });
 }
 
+// ---- getting started ----
+let installingNow = "";
+function installButtons() {
+  on("[data-install]", "click", async e => {
+    if (installingNow) throw new Error("One program at a time. Wait for the first one to finish.");
+    const id = e.target.dataset.install, p = programs.find(x => x.id === id); installingNow = id; redraw(tab);
+    try { programs = await api("programs/install", { id }); toast(programs.find(x => x.id === id)?.found ? p.name + " is installed." : p.name + " was installed, but was not found yet. Press Search this PC again on the Launch page."); }
+    finally { installingNow = ""; if (["start", "launch"].includes(tab)) redraw(tab); }
+  });
+  page.querySelectorAll("[data-install]").forEach(b => { b.disabled = !!installingNow; if (b.dataset.install === installingNow) b.textContent = "Installing"; });
+}
+function startPage() {
+  const g = { license: "", uses: [], radio: "", done: {}, ...S.settings.guide }; g.uses ||= []; g.done ||= {};
+  const save = async v => { S.settings = await api("guide", { ...g, ...v }); const y = page.scrollTop; startPage(); page.scrollTop = y; };
+  const pick = (name, list, type, val) => list.map(([k, n, d]) => `<label class="pick"><input type="${type}" name="${name}" value="${k}" ${[].concat(val).includes(k) ? "checked" : ""}><span><b>${esc(n)}</b>${d ? `<br><span class="small dim">${esc(d)}</span>` : ""}</span></label>`).join("");
+  const ready = g.license && g.uses.length && g.radio, now = { settings: S.settings, channels: S.channels.length, contacts: S.qso.entries.length, programs };
+  const steps = ready ? plan(g).map(s => ({ ...s, self: autoDone(s, now), done: !!g.done[s.id] || autoDone(s, now) })) : [], left = steps.filter(s => !s.done && !s.optional), next = left[0];
+  const act = s => {
+    const p = s.program && programs.find(x => x.id === s.program); let h = "";
+    if (p && !p.found) h += p.install ? `<button class="btn ${s === next ? "main" : ""}" data-install="${esc(p.id)}">Install ${esc(p.name)}</button><button class="link" data-url="${esc(p.url)}">Its download page</button>` : `<button class="btn ${s === next ? "main" : ""}" data-url="${esc(p.url)}">Open the download page</button><button class="link" data-rescan="1">I installed it</button>`;
+    if (p?.found) h += `<button class="btn" data-run="${esc(p.id)}">Start ${esc(p.name)}</button>`;
+    if (s.page) h += `<button class="btn ${s === next ? "main" : ""}" data-go="${s.page}">${esc(s.press)}</button>`;
+    return h + (s.links || []).map(l => `<button class="link" data-url="${esc(l.url)}">${esc(l.name)}</button>`).join("");
+  };
+  page.innerHTML = `<div class="row mid"><h1 class="grow">Getting started</h1><button class="link" id="hideguide">Hide this page</button></div>
+  <details id="qs" ${ready ? "" : "open"}><summary>${ready ? `Your answers: ${esc(licenses.find(x => x[0] === g.license)?.[1])}, ${g.uses.length} interest${g.uses.length > 1 ? "s" : ""}, ${esc(radios.find(x => x[0] === g.radio)?.[1].replace("I don't have one yet", "no radio yet"))}. Change them` : "Answer three questions to get your plan"}</summary>
+  <div class="panel"><fieldset><legend>What license do you have?</legend><div class="picks">${pick("license", licenses, "radio", g.license)}</div></fieldset>
+  <fieldset><legend>What would you like to do? Choose any number.</legend><div class="picks">${pick("uses", uses, "checkbox", g.uses)}</div></fieldset>
+  <fieldset><legend>What radio do you have? Choose the one you will use most.</legend><div class="picks">${pick("radio", radios, "radio", g.radio)}</div></fieldset></div></details>
+  ${ready ? `<h2>Your plan</h2><p role="status">${left.length ? `${steps.filter(s => s.done).length} of ${steps.length} steps done. Take them in order, over as many days as you like.` : "All done. Everything you need is on the Launch page."}</p>
+  <ol class="steps">${steps.map(s => `<li class="${s.done ? "did" : s === next ? "next" : ""}"><details ${s === next ? "open" : ""}><summary><span>${esc(s.title)}</span>${s.optional ? ` <span class="small dim">Optional</span>` : ""}${s.done ? ` <span class="small Good">Done</span>` : ""}</summary>
+    ${s.text.map(t => `<p>${esc(t)}</p>`).join("")}<div class="row mid">${act(s)}${s.self ? "" : `<label class="check"><input type="checkbox" data-done="${s.id}" ${s.done ? "checked" : ""}>Done</label>`}</div></details></li>`).join("")}</ol>` : ""}`;
+  on("input[name]", "change", e => { const f = n => [...page.querySelectorAll(`[name=${n}]:checked`)].map(x => x.value); const was = $("#qs").open; return save({ license: f("license")[0] || "", uses: f("uses"), radio: f("radio")[0] || "" }).then(() => { $("#qs").open = was; page.querySelector(`[name=${e.target.name}][value=${e.target.value}]`)?.focus(); }); });
+  on("[data-done]", "change", e => save({ done: { ...g.done, [e.target.dataset.done]: e.target.checked } }));
+  on("[data-go]", "click", e => go(e.target.dataset.go)); on("[data-url]", "click", e => api("open", { url: e.target.dataset.url }));
+  on("[data-run]", "click", e => launch({ id: e.target.dataset.run }, e.target)); on("[data-rescan]", "click", async e => { await rescan(e.target); startPage(); });
+  on("#hideguide", "click", async () => { S.settings = await api("guide", { ...g, hidden: true }); navGuide(); go("launch"); toast("Hidden. You can bring it back from Setup."); }); installButtons();
+}
+
 // ---- callsign lookup ----
 let calls = null, callQ = "", callA = null, callTimer;
 const KINDS = { ham: "Amateur", gmrs: "GMRS" };
@@ -606,7 +648,7 @@ function setupPage() {
   <div class="row mid"><button type="button" class="btn" id="geo">Use this PC's location</button><span class="small dim">Needs Windows location turned on, and usually internet.</span></div>
   <label style="max-width:260px">Screen<select name="theme">${[["day", "Day, for sunlight"], ["night", "Night, dark"], ["red", "Red, keeps night vision"]].map(([v, n]) => `<option value="${v}" ${s.theme === v ? "selected" : ""}>${n}</option>`).join("")}</select></label>
   <label class="check"><input type="checkbox" name="sound" ${s.sound ? "checked" : ""}>Beep when it is time to ID</label><p class="small dim" style="margin:-8px 0 0">Leave this off if Windows plays sound through your radio interface. The beep could go out over the air.</p>
-  <div><button class="btn main">Save</button></div></form>
+  <div class="row mid"><button class="btn main">Save</button><button type="button" class="link" id="guide">Open Getting started</button></div></form>
   <h2>Your data</h2><p>Logs and settings stay on this PC, in <b style="overflow-wrap:anywhere">${esc(S.dataDir)}</b>.</p><button class="btn" id="open">Open the folder</button>
   <p style="margin-top:14px">To run from a USB stick, make a folder named HamFieldData beside the launcher and start it again. Everything is then kept there.</p>
   <h2>What goes over the internet</h2><p>Your location goes to the National Weather Service for the forecast. NOAA, hamqsl.com, the Iowa Environmental Mesonet (radar, for the area you view), pota.app, sota.org.uk and a time server are asked for public data. The update check asks SourceForge, GitLab, GitHub and Windows' own package service for version numbers. A callsign you look up goes to callook.info only when your saved FCC list does not have it. New launcher versions come from GitHub. Your logs are never sent.</p><p class="dim">Version ${esc(S.version)}</p>`;
@@ -615,7 +657,7 @@ function setupPage() {
   f.lat.oninput = f.lon.oninput = () => { const a = parseFloat(f.lat.value), o = parseFloat(f.lon.value); if (Math.abs(a) <= 90 && Math.abs(o) <= 180) f.grid.value = latLonToGrid(a, o); };
   f.theme.onchange = () => document.documentElement.dataset.theme = f.theme.value;
   on("#geo", "click", () => new Promise((ok, no) => navigator.geolocation.getCurrentPosition(p => { f.lat.value = p.coords.latitude.toFixed(4); f.lon.value = p.coords.longitude.toFixed(4); f.lat.oninput(); toast("Location filled in. Press Save."); ok(); }, () => no(new Error("Windows did not give a location. Type your grid square instead.")), { timeout: 15000 })));
-  on("#open", "click", () => api("openfolder", {}));
+  on("#open", "click", () => api("openfolder", {})); on("#guide", "click", async () => { S.settings = await api("guide", { ...S.settings.guide, hidden: false }); navGuide(); go("start"); });
   f.onsubmit = run(async e => {
     e.preventDefault(); const d = Object.fromEntries(new FormData(f)), num = v => v.trim() === "" ? null : Number(v);
     if (d.grid.trim() && !gridToLatLon(d.grid)) throw new Error("That grid square is not valid. Use 4 or 6 characters, such as DM79 or DM79mr.");
@@ -633,7 +675,7 @@ function me() {
 const every = (min, f) => setInterval(f, min * 6e4);
 const conditions = async () => { await Promise.all([load("weather"), load("bands"), load("space")]); for (const t of ["launch", "weather", "bands"]) if (!dlg.open) redraw(t); };
 try {
-  S = await api("state"); me(); tick(); programs = await api("programs"); go(S.settings.callsign ? "launch" : "setup");
+  S = await api("state"); me(); tick(); programs = await api("programs"); navGuide(); go(S.settings.callsign ? "launch" : "start");
   loadUpdates(); loadSelf(); setTimeout(loadPrograms, 6000); setTimeout(loadPrograms, 25000); // pick up what the search of the drives finds
   checkClock(); conditions();
   setInterval(() => api("ping", {}).catch(() => { }), 20000);

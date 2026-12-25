@@ -21,6 +21,16 @@ type Settings struct {
 	Updates   string   `json:"updates"`   // "auto", or "manual"
 	KeepOld   bool     `json:"keepOld"`   // do not update the launcher itself
 	KeepCalls bool     `json:"keepCalls"` // do not update the callsign lists every week
+	Guide     Guide    `json:"guide"`
+}
+
+// Guide is what the user answered on the Getting started page.
+type Guide struct {
+	License string          `json:"license"`
+	Uses    []string        `json:"uses"`
+	Radio   string          `json:"radio"`
+	Done    map[string]bool `json:"done"`   // steps ticked by hand
+	Hidden  bool            `json:"hidden"` // not in the menu
 }
 
 // ProgramEdit is what the user changed about one program.

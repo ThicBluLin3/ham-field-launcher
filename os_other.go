@@ -41,7 +41,7 @@ func fileVersion(string) string         { return "" }
 func onBattery() bool                   { return false }
 func meteredNetwork() bool              { return false }
 func runInstaller(string, string) error { return nil }
-func wingetInstall(string) error        { return nil }
+func wingetInstall(_, _ string) error   { return nil }
 func wingetUpgrades() ([]wingetRow, error) {
 	b, _ := os.ReadFile(filepath.Join(os.Getenv("HFL_TEST_ROOT"), "winget.txt"))
 	return parseWinget(string(b)), nil

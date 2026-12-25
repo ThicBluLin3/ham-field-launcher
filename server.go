@@ -86,8 +86,17 @@ func (s *server) handler() http.Handler {
 		v.Updates = s.store.Conf.Settings.Updates // has its own switch
 		v.KeepOld = s.store.Conf.Settings.KeepOld
 		v.KeepCalls = s.store.Conf.Settings.KeepCalls
+		v.Guide = s.store.Conf.Settings.Guide
 		s.store.Conf.Settings = v
 		return v, s.store.saveConf()
+	}))
+	m.HandleFunc("POST /api/guide", s.api(func(r *http.Request) (any, error) {
+		var v Guide
+		if err := body(r, &v); err != nil {
+			return nil, err
+		}
+		s.store.Conf.Settings.Guide = v
+		return s.store.Conf.Settings, s.store.saveConf()
 	}))
 	m.HandleFunc("POST /api/channels", s.api(func(r *http.Request) (any, error) {
 		var v []Channel
@@ -189,6 +198,17 @@ func (s *server) handler() http.Handler {
 		}
 		go s.scan.run() // a new version can sit in a new folder
 		return s.up.view(), nil
+	}))
+	m.HandleFunc("POST /api/programs/install", s.free(func(r *http.Request) (any, error) {
+		var v struct{ ID string }
+		if err := body(r, &v); err != nil {
+			return nil, err
+		}
+		if err := s.up.installNew(v.ID); err != nil {
+			return nil, err
+		}
+		s.scan.run()
+		return s.programs(), nil
 	}))
 	m.HandleFunc("GET /api/self", s.free(func(r *http.Request) (any, error) { return s.self.view(), nil }))
 	m.HandleFunc("POST /api/self/check", s.free(func(r *http.Request) (any, error) {

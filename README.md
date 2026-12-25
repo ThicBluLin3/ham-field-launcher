@@ -4,6 +4,7 @@
 
 One window for ham radio in the field on Windows, made for RACES, POTA and SOTA.
 
+- Getting started page: three questions give a new ham an ordered plan, with one-press installs
 - Finds the ham programs on the PC and starts them, one at a time or as a kit
 - UTC and local time, National Weather Service forecast, alerts and radar, band conditions
 - Live map of POTA and SOTA stations
