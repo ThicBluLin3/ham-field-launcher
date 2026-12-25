@@ -1,0 +1,49 @@
+name: Share a club file
+description: Ask for your club's file to be listed on letsplayradio.com.
+title: "Club file: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for sharing. We read every file before we list it.
+
+        **Everything you send here is public right away, including the file.** Leave out phone numbers, home addresses, email addresses, and anything your club or an agency keeps private.
+  - type: input
+    id: club
+    attributes:
+      label: Club name and callsign
+    validations:
+      required: true
+  - type: input
+    id: area
+    attributes:
+      label: Area it covers
+      placeholder: Town or county, and state
+    validations:
+      required: true
+  - type: input
+    id: site
+    attributes:
+      label: Club website
+      placeholder: https://
+  - type: textarea
+    id: file
+    attributes:
+      label: The club file
+      description: Drag the file that ends in .club.json into this box. You make it on the Club files page of Let's Play Radio.
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything we should know?
+      description: For example, when the frequencies were last checked, or if this replaces an older file.
+  - type: checkboxes
+    id: agree
+    attributes:
+      label: Before you send it
+      options:
+        - label: The club agrees to share this file with everyone.
+          required: true
+        - label: It has no private information in it.
+          required: true
