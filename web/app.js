@@ -2,6 +2,7 @@ import { gridToLatLon, latLonToGrid, path, sun, isDay, bandOf, bandNames, report
 import { SpotMap } from "./map.js";
 import { RadarMap, stamp } from "./radar.js";
 import { plan, autoDone, licenses, uses, radios } from "./guide.js";
+import { rigs, boxes, findRig, findBox, needsBox, setup } from "./rigs.js";
 import { frequencies, phone, weatherRadio, timeStations, bandGuide } from "./reference.js";
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -104,7 +105,7 @@ function thunder() {
 
 // ---- pages --------------------------------------------------------------
 const pages = {
-  start: ["Getting started", startPage],
+  start: ["Getting started", startPage], rig: ["Radio setup", rigPage],
   launch: ["Launch", launchPage], pc: ["This PC", pcPage], updates: ["Updates", updatesPage], weather: ["Weather", weatherPage], bands: ["Bands", bandsPage], spots: ["Spots", spotsPage],
   calls: ["Callsigns", callsPage], contacts: ["Contacts", contactsPage], net: ["Net log", netPage], lists: ["Checklists", listsPage], ref: ["Frequencies", refPage], tools: ["Grid tools", toolsPage], setup: ["Setup", setupPage],
 };
@@ -262,7 +263,7 @@ function pcList() {
 }
 
 async function loadPrograms() {
-  try { const p = await api("programs"); const same = JSON.stringify(p) === JSON.stringify(programs); programs = p; if (!same) { redraw("launch"); redraw("start"); } } catch { }
+  try { const p = await api("programs"); const same = JSON.stringify(p) === JSON.stringify(programs); programs = p; if (!same) { redraw("launch"); redraw("start"); redraw("rig"); } } catch { }
 }
 
 function ask(html, onOK) {
@@ -532,7 +533,7 @@ function installButtons() {
     if (installingNow) throw new Error("One program at a time. Wait for the first one to finish.");
     const id = e.target.dataset.install, p = programs.find(x => x.id === id); installingNow = id; redraw(tab);
     try { programs = await api("programs/install", { id }); toast(programs.find(x => x.id === id)?.found ? p.name + " is installed." : p.name + " was installed, but was not found yet. Press Search this PC again on the Launch page."); }
-    finally { installingNow = ""; if (["start", "launch"].includes(tab)) redraw(tab); }
+    finally { installingNow = ""; if (["start", "launch", "rig"].includes(tab)) redraw(tab); }
   });
   page.querySelectorAll("[data-install]").forEach(b => { b.disabled = !!installingNow; if (b.dataset.install === installingNow) b.textContent = "Installing"; });
 }
@@ -562,6 +563,38 @@ function startPage() {
   on("[data-go]", "click", e => go(e.target.dataset.go)); on("[data-url]", "click", e => api("open", { url: e.target.dataset.url }));
   on("[data-run]", "click", e => launch({ id: e.target.dataset.run }, e.target)); on("[data-rescan]", "click", async e => { await rescan(e.target); startPage(); });
   on("#hideguide", "click", async () => { S.settings = await api("guide", { ...g, hidden: true }); navGuide(); go("launch"); toast("Hidden. You can bring it back from Setup."); }); installButtons();
+}
+
+// ---- radio setup ----
+function rigPage() {
+  const g = { license: "", uses: [], radio: "", rig: "", box: "", done: {}, ...S.settings.guide }; g.uses ||= []; g.done ||= {};
+  const r = findRig(g.rig), need = needsBox(r), b = need ? findBox(g.box) : null, s = setup(g.rig, g.box);
+  const save = async v => { S.settings = await api("guide", { ...g, ...v }); const y = page.scrollTop; rigPage(); page.scrollTop = y; };
+  // Another radio or interface means other steps, so their ticks go.
+  const fresh = () => Object.fromEntries(Object.entries(g.done).filter(([k]) => !k.startsWith("rig-")));
+  const start = p => { const x = p && programs.find(v => v.id === p); return x ? x.found ? `<button class="btn" data-run="${esc(x.id)}">Start ${esc(x.name)}</button>` : x.install ? `<button class="btn" data-install="${esc(x.id)}">Install ${esc(x.name)}</button>` : `<button class="btn" data-url="${esc(x.url)}">Get ${esc(x.name)}</button>` : ""; };
+  const link = l => `<button class="link" data-url="${esc(l.url)}">${esc(l.name)}</button>`;
+  page.innerHTML = `<div class="row mid"><h1 class="grow">Radio setup</h1>${s ? `<button class="btn noprint" id="print">Print this guide</button>` : ""}</div>
+  <p class="noprint">Choose your radio, and get the steps to connect it to this PC for fldigi and other digital programs.</p>
+  <div class="panel noprint"><label for="rig"><b>Which radio do you have?</b></label>
+  <select id="rig"><option value="">Choose your radio</option>${[...new Set(rigs.map(x => x.brand))].map(n => `<optgroup label="${esc(n)}">${rigs.filter(x => x.brand === n).map(x => `<option value="${x.id}" ${x === r ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</optgroup>`).join("")}</select>
+  ${r && !need ? `<p>This radio has its own sound card, so it needs only a USB cable.</p>` : ""}
+  ${need ? `<fieldset class="boxes"><legend>Which sound card or interface do you have?</legend><div class="picks">${boxes.map(x => `<label class="pick"><input type="radio" name="box" value="${x.id}" ${x === b ? "checked" : ""}><span><b>${esc(x.name)}</b><br><span class="small dim">${esc(x.about)}</span></span></label>`).join("")}</div></fieldset>` : ""}</div>
+  ${s ? `<h2>${esc(r.brand === "Not listed" ? r.name : `${r.brand === "Handhelds" ? "" : r.brand + " "}${r.name}`)}${b && b.id !== "none" ? ` with ${esc(b.id === "other" ? "another interface" : b.name)}` : ""}</h2>
+  <p class="small dim">${s.tested ? "Tested by a ham: " + esc(s.tested) : "These steps come from manuals and other hams' guides. Nobody has tried them with this launcher yet, so check each one as you go."}</p>
+  <ol class="steps guide">${s.steps.map(t => `<li class="${g.done["rig-" + t.id] ? "did" : ""}"><div class="step"><h3>${esc(t.title)}</h3>
+    ${t.warn ? `<p class="warn"><b>${esc(t.warn)}</b></p>` : ""}${t.text.map(x => `<p>${esc(x)}</p>`).join("")}
+    ${t.set?.length ? `<table><tr><th>Radio menu</th><th>Set it to</th></tr>${t.set.map(([m, v]) => `<tr><td>${esc(m)}</td><td><b>${esc(v)}</b></td></tr>`).join("")}</table>` : ""}
+    ${t.look?.length ? `${t.set?.length ? `<p>Also look for these in the manual. Their menu numbers have not been checked.</p>` : ""}<ul>${t.look.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+    <div class="row mid noprint">${start(t.program)}${(t.links || []).map(link).join("")}<label class="check"><input type="checkbox" data-done="rig-${t.id}" ${g.done["rig-" + t.id] ? "checked" : ""}>Done</label></div></div></li>`).join("")}</ol>
+  ${s.fix.length ? `<h2>If something goes wrong</h2><dl class="fix">${s.fix.map(([q, a]) => `<dt>${esc(q)}</dt><dd>${esc(a)}</dd>`).join("")}</dl>` : ""}
+  <div class="noprint">${s.links.length ? `<h2>Where these steps come from</h2><div class="row mid">${s.links.map(link).join("")}</div>` : ""}
+  <h2>Videos</h2><div class="row mid">${link({ name: "K4REF's fldigi series on YouTube", url: "https://www.youtube.com/playlist?list=PL0-gH_7Nm60Z6p2neDg9pZxIbGPPkDNmh" })}</div></div>` : ""}`;
+  on("#rig", "change", e => save({ rig: e.target.value, done: fresh() }).then(() => $("#rig").focus()));
+  on("[name=box]", "change", e => save({ box: e.target.value, done: fresh() }).then(() => page.querySelector("[name=box]:checked")?.focus()));
+  on("[data-done]", "change", e => { const k = e.target.dataset.done; return save({ done: { ...g.done, [k]: e.target.checked } }).then(() => page.querySelector(`[data-done=${k}]`)?.focus()); });
+  on("[data-url]", "click", e => api("open", { url: e.target.dataset.url })); on("[data-run]", "click", e => launch({ id: e.target.dataset.run }, e.target));
+  on("#print", "click", () => window.print()); installButtons();
 }
 
 // ---- callsign lookup ----

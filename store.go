@@ -29,6 +29,8 @@ type Guide struct {
 	License string          `json:"license"`
 	Uses    []string        `json:"uses"`
 	Radio   string          `json:"radio"`
+	Rig     string          `json:"rig"`    // radio model, for Radio setup
+	Box     string          `json:"box"`    // sound interface, for Radio setup
 	Done    map[string]bool `json:"done"`   // steps ticked by hand
 	Hidden  bool            `json:"hidden"` // not in the menu
 }
