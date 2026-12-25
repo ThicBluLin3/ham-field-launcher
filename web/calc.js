@@ -91,3 +91,27 @@ export function batteryHours(ah, usable, rx, tx, duty) {
   const amps = rx * (1 - duty) + tx * duty;
   return ah > 0 && rx > 0 && tx > 0 && duty >= 0 && duty <= 1 ? { amps, hours: ah * usable / amps } : null;
 }
+
+// Ohm's law: any two of volts, amps, ohms and watts give the other two.
+export function ohmsLaw({ v, a, r, w }) {
+  const has = x => x > 0 && isFinite(x);
+  if ([v, a, r, w].filter(has).length !== 2) return null;
+  if (!has(v)) v = has(a) ? (has(r) ? a * r : w / a) : Math.sqrt(w * r);
+  if (!has(a)) a = has(r) ? v / r : w / v;
+  return { v, a, r: v / a, w: v * a };
+}
+export const wavelength = mhz => mhz > 0 && isFinite(mhz) ? 299.792458 / mhz : null; // meters, in free space
+// Ohms of a coil or capacitor, and where the two resonate.
+export const coilOhms = (mhz, uh) => 2 * Math.PI * mhz * uh;
+export const capOhms = (mhz, pf) => 1e6 / (2 * Math.PI * mhz * pf);
+export const resonance = (uh, pf) => 1000 / (2 * Math.PI * Math.sqrt(uh * pf)); // MHz
+export function resistors(text) {
+  const all = text.trim().split(/[\s,;]+/).map(Number);
+  if (all.length < 2 || !all.every(x => x > 0 && isFinite(x))) return null;
+  return { series: all.reduce((t, x) => t + x, 0), parallel: 1 / all.reduce((t, x) => t + 1 / x, 0) };
+}
+// A number with its unit, such as 4.7 kΩ or 25 mA, to three figures.
+export function withUnit(x, unit) {
+  const [k, m] = [[1e6, "M"], [1e3, "k"], [1, ""], [1e-3, "m"], [1e-6, "µ"]].find(([k]) => x >= k * .9995) || [1e-6, "µ"];
+  return `${Number((x / k).toPrecision(3))} ${m}${unit}`;
+}

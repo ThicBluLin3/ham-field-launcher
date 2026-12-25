@@ -1,4 +1,4 @@
-import { gridToLatLon, latLonToGrid, path, sun, isDay, bandOf, bandNames, reportRow, wire, feetInches, batteries, batteryHours } from "./calc.js";
+import { gridToLatLon, latLonToGrid, path, sun, isDay, bandOf, bandNames, reportRow, wire, feetInches, batteries, batteryHours, ohmsLaw, wavelength, coilOhms, capOhms, resonance, resistors, withUnit } from "./calc.js";
 import { SpotMap } from "./map.js";
 import { RadarMap, stamp } from "./radar.js";
 import { plan, autoDone, licenses, uses, radios } from "./guide.js";
@@ -731,7 +731,12 @@ function toolsPage() {
   <label style="width:240px">Battery type<select id="bt">${batteries.map(([k, n]) => `<option value="${k}">${n}</option>`).join("")}</select></label><label style="width:140px">Amp-hours (Ah)<input id="ah" inputmode="decimal" value="20"></label>
   <label style="width:240px">Radio<select id="br"><option value="0.5 3">Low power, about 10 W</option><option value="1.5 20">Full size, about 100 W</option><option value="0.5 10">Car radio for 2 m and 70 cm, about 50 W</option></select></label></div>
   <div class="row" style="margin-top:10px"><label style="width:160px">Amps on receive<input id="rx" inputmode="decimal" value="0.5"></label><label style="width:160px">Amps on transmit<input id="tx" inputmode="decimal" value="3"></label><label style="width:300px">How much you transmit<select id="du"><option value="0.1">Mostly listening (10%)</option><option value="0.3">Calling CQ or running a net (30%)</option><option value="0.5">FT8, or long messages (50%)</option></select></label></div>
-  <p id="o4" style="margin-top:12px" role="status"></p><p class="small dim">The amps are typical guesses. Your radio's manual lists the real ones, and lower power usually draws less. Add the PC's own use if it charges from the same battery. Cold weather shortens the time.</p></div>`;
+  <p id="o4" style="margin-top:12px" role="status"></p><p class="small dim">The amps are typical guesses. Your radio's manual lists the real ones, and lower power usually draws less. Add the PC's own use if it charges from the same battery. Cold weather shortens the time.</p></div>
+  <h2>Electronics</h2>
+  <div class="panel"><h2>Ohm's law and power</h2><p>Fill in any two, and leave the others empty.</p><div class="row">${[["ev", "Volts", "13.8"], ["ea", "Amps", "20"], ["er", "Ohms", ""], ["ew", "Watts", ""]].map(([i, l, v]) => `<label style="width:120px">${l}<input id="${i}" inputmode="decimal" value="${v}"></label>`).join("")}</div><p id="o5" style="margin-top:12px" role="status"></p></div>
+  <div class="panel"><h2>Wavelength</h2><div class="row"><label style="width:160px">Frequency in MHz<input id="wl" inputmode="decimal" value="146.52"></label></div><p id="o6" style="margin-top:12px"></p></div>
+  <div class="panel"><h2>Coils and capacitors</h2><div class="row"><label style="width:160px">Frequency in MHz<input id="xf" inputmode="decimal" value="7.15"></label><label style="width:180px">Coil in microhenries (µH)<input id="xl" inputmode="decimal" value="15"></label><label style="width:190px">Capacitor in picofarads (pF)<input id="xc" inputmode="decimal" value="470"></label></div><div id="o7" style="margin-top:12px"></div></div>
+  <div class="panel"><h2>Resistors together</h2><label style="max-width:340px">Ohms, with a space between<input id="rs" value="200 470 220"></label><p id="o8" style="margin-top:12px"></p></div>`;
   const n = s => parseFloat($(s).value);
   $("#br").onchange = () => { [$("#rx").value, $("#tx").value] = $("#br").value.split(" "); };
   const f = () => {
@@ -745,6 +750,14 @@ function toolsPage() {
     const t = batteryHours(n("#ah"), batteries.find(x => x[0] === $("#bt").value)[2], n("#rx"), n("#tx"), n("#du"));
     if (!t) $("#o4").textContent = "Enter the battery's amp-hours and the radio's amps.";
     else { const m = Math.round(t.hours * 6) * 10, end = new Date(Date.now() + m * 6e4); $("#o4").innerHTML = `<b>About ${[m >= 60 && `${Math.floor(m / 60)} h`, (m % 60 || m < 60) && `${m % 60} min`].filter(Boolean).join(" ")}.</b> ${m < 1440 ? `Starting now with a full battery, until about ${hm(end)}.` : ""} The average draw is ${t.amps.toFixed(1)} A, using ${Math.round(batteries.find(x => x[0] === $("#bt").value)[2] * 100)}% of the battery so it is not harmed.`; }
+    const o = ohmsLaw({ v: n("#ev"), a: n("#ea"), r: n("#er"), w: n("#ew") });
+    $("#o5").innerHTML = o ? `<b>${withUnit(o.v, "V")}, ${withUnit(o.a, "A")}, ${withUnit(o.r, "Ω")}, ${withUnit(o.w, "W")}.</b>` : "Fill in exactly two of the four.";
+    const l = wavelength(n("#wl")), band = bandOf(n("#wl"));
+    $("#o6").innerHTML = l ? `<b>${Number(l.toPrecision(4))} m (${feetInches(l / .3048)}).</b> ${band ? `This is in the ${band} ham band.` : "This is outside the US ham bands listed here."}` : "Enter a frequency in MHz.";
+    const xf = n("#xf"), xl = n("#xl"), xc = n("#xc"), rows = [xf > 0 && xl > 0 && ["The coil's reactance", withUnit(coilOhms(xf, xl), "Ω")], xf > 0 && xc > 0 && ["The capacitor's reactance", withUnit(capOhms(xf, xc), "Ω")], xl > 0 && xc > 0 && ["They resonate at", `${Number(resonance(xl, xc).toPrecision(4))} MHz`]].filter(Boolean);
+    $("#o7").innerHTML = rows.length ? `<table>${rows.map(([a, b]) => `<tr><td>${a}</td><td><b>${b}</b></td></tr>`).join("")}</table>` : "Enter at least two of these.";
+    const rs = resistors($("#rs").value);
+    $("#o8").innerHTML = rs ? `<b>End to end (series): ${withUnit(rs.series, "Ω")}. Side by side (parallel): ${withUnit(rs.parallel, "Ω")}.</b>` : "Enter two or more values, such as 100 220.";
   };
   page.oninput = e => { if (tab === "tools") f(e); }; f();
 }
