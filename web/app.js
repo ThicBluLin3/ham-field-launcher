@@ -708,10 +708,15 @@ function callLists() {
   on("#weekly", "change", async e => { S.settings = await api("calls/weekly", { on: e.target.checked }); loadCalls(); }, el);
   on("[data-get]", "click", async e => { calls = await api("calls/get", { kind: e.target.dataset.get }); callLists(); loadCalls(); }, el); on("#cstop", "click", async () => { await api("calls/stop", {}); loadCalls(); }, el);
 }
+// Directories that others keep up to date. These only open their websites.
+const finders = `<h2>Find clubs, nets and repeaters</h2><div class="row mid"><button class="btn" data-url="https://taraconnect.app/">Find Tennessee clubs and nets</button><button class="btn" data-url="https://www.arrl.org/find-a-club">Find a US club</button><button class="btn" data-url="https://www.repeaterbook.com/">Find repeaters</button></div><p class="small dim" style="margin-top:8px">These open the websites of TARA (the Tennessee Amateur Radio Association), ARRL and RepeaterBook, and need internet. Check a net's time with the club before you count on it.</p>`;
+const openUrls = () => on("[data-url]", "click", e => api("open", { url: e.target.dataset.url }));
+
 function refPage() {
   const C = S.channels, tbl = (h, r) => `<div class="scroll"><table><tr>${h.map(x => `<th>${x}</th>`).join("")}</tr>${r.map(x => `<tr>${x.map((c, i) => `<td class="n">${i ? esc(c) : `<b>${esc(c)}</b>`}</td>`).join("")}</tr>`).join("")}</table></div>`;
   page.innerHTML = `<h1>Frequencies</h1><h2>Your local channels</h2><p>Add your county's RACES repeaters, simplex channels and packet gateways here, or <button class="link" data-go="club">add a club's file</button>.</p>
   ${C.length ? `<div class="scroll"><table><tr><th>Name</th><th>MHz and offset</th><th>Tone</th><th>Note</th><th></th></tr>${C.map((c, i) => `<tr><td><b>${esc(c.name)}</b>${fromClub(c)}</td><td class="n">${esc(c.freq)}</td><td class="n">${esc(c.tone)}</td><td>${esc(c.note)}</td><td><button class="link" data-c="${i}">Edit</button></td></tr>`).join("")}</table></div>` : ""}<button class="btn" id="add">Add a channel</button>
+  ${finders}
   <h2>Common activity, MHz</h2>${tbl(["Band", "CW, QRP and SOTA", "FT8", "JS8", "SSB, QRP"], frequencies)}<p class="small dim">Customary spots, not assignments. Listen first.</p>
   <h2>US phone segments, MHz</h2>${tbl(["Band", "General and up", "Notes"], phone)}
   <h2>VHF and UHF simplex</h2><p>146.520 (2 m calling), 446.000 (70 cm calling), 223.500 (1.25 m calling), 52.525 (6 m FM calling), 144.200 and 50.125 (SSB calling), 144.390 (APRS in North America).</p>
@@ -719,7 +724,7 @@ function refPage() {
   <p class="small dim">Checked December 2026. Your license class and the current FCC rules decide what you may use.</p>`;
   const edit = i => { const c = C[i] || {}; ask(`<h2>${C[i] ? "Edit" : "Add a"} channel</h2>${c.club ? `<p class="small dim">This came from ${esc(clubName(c))}. If you change it, it becomes your own.</p>` : ""}<label>Name<input name="name" value="${esc(c.name)}" required placeholder="County primary repeater"></label><label>MHz and offset<input name="freq" value="${esc(c.freq)}" required placeholder="146.940 -"></label><label>Tone<input name="tone" value="${esc(c.tone)}"></label><label>Note<input name="note" value="${esc(c.note)}"></label><div class="row end">${C[i] ? `<button type="button" class="btn bad" id="del">Remove</button>` : ""}<button type="button" class="btn" data-close>Cancel</button><button class="btn main">Save</button></div>`,
     async d => { const n = [...C]; n[i ?? n.length] = Object.fromEntries(d); S.channels = await api("channels", n); refPage(); }); on("#del", "click", async () => { S.channels = await api("channels", C.filter((_, j) => j !== i)); dlg.close(); refPage(); }, dlg); };
-  on("[data-go]", "click", e => go(e.target.dataset.go)); on("[data-c]", "click", e => edit(+e.target.dataset.c)); on("#add", "click", () => edit());
+  openUrls(); on("[data-go]", "click", e => go(e.target.dataset.go)); on("[data-c]", "click", e => edit(+e.target.dataset.c)); on("#add", "click", () => edit());
 }
 
 function toolsPage() {
