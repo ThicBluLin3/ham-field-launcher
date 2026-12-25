@@ -2,8 +2,6 @@
 
 **Ham radio made easy.** It used to be called Ham Field Launcher, and the files still carry that name.
 
-> **Downloads and updates are paused (2026-12-25).** Windows Defender reported version 0.5.1 as a Trojan. It looks like a false alarm, but that is not confirmed. Please do not run 0.5.1 until this notice is gone.
-
 One window for ham radio in the field on Windows, made for RACES and POTA.
 
 - Getting started page: three questions give a new ham an ordered plan, with one-press installs
@@ -22,7 +20,9 @@ One window for ham radio in the field on Windows, made for RACES and POTA.
 
 ## Get it
 
-Download [HamFieldLauncher.zip](https://github.com/ThicBluLin3/ham-field-launcher/raw/main/HamFieldLauncher.zip), unzip it and run `HamFieldLauncher.exe`. It needs Windows 10 or 11, 32-bit or 64-bit. The program is not signed, so Windows may ask before running it.
+Download [HamFieldLauncher.zip](https://github.com/ThicBluLin3/ham-field-launcher/raw/main/HamFieldLauncher.zip), unzip it and run `HamFieldLauncher.exe`. It needs Windows 10 or 11, 32-bit or 64-bit. The program is not signed, so Windows may ask before running it. If Windows names a virus or a Trojan instead, do not run it, and please [open an issue](https://github.com/ThicBluLin3/ham-field-launcher/issues).
+
+Windows Defender reported the withdrawn version 0.5.1 as a Trojan. Microsoft reviewed that file, found it was not malware, and removed the detection on 2026-12-25.
 
 ## Build it
 

@@ -1,6 +1,6 @@
 {
- "version": "0.4.0",
+ "version": "0.6.0",
  "file": "HamFieldLauncher.exe.gz",
- "sha256": "c5c00650719f953fb2083bcfac02d38220898412751396ffb10ad5cb5ef52306",
- "notes": "Adds a live map of POTA and SOTA stations, and the launcher now updates itself."
+ "sha256": "1f459029ce6fd76c01a849fc89777ddc5d898a53cdd111c0c8f68f3e2237263b",
+ "notes": "New name, Let's Play Radio, and a new look. Adds weather radar, callsign and park lookup that work offline, step-by-step radio setup, and club files. SOTA was removed."
 }
