@@ -566,7 +566,7 @@ function callLists() {
   el.innerHTML = `${calls.problem ? `<p class="stale">The list was not downloaded: ${esc(calls.problem)}.</p>` : ""}<div class="scroll"><table>${Object.entries(KINDS).map(([k, n]) => {
     const l = calls.lists[k], busy = calls.busy === k, old = l && Date.now() - new Date(l.date) > 30 * 864e5;
     return `<tr><td><b>${n}</b><br><span class="small dim">${busy ? esc(calls.stage) : l ? `${l.count.toLocaleString()} callsigns, FCC file of ${new Date(l.date).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })}` : k === "ham" ? "Not saved. Calls are looked up on callook.info when online." : "Not saved. GMRS calls need this list."}</span>${old && !busy ? `<br><span class="small Fair">More than a month old</span>` : ""}</td><td style="text-align:right">${busy ? `<button class="btn" id="cstop">Stop</button>` : `<button class="btn" data-get="${k}" ${calls.busy ? "disabled" : ""}>${l ? "Update" : "Download"}</button>`}</td></tr>`;
-  }).join("")}</table></div><p>The files are large, so download them on Wi-Fi before you go out. After that, lookups work without internet.</p>`;
+  }).join("")}</table></div><p>The amateur file is about 190 MB and the GMRS file about 60 MB, so download them on Wi-Fi before you go out. After that, lookups work without internet.</p>`;
   on("[data-get]", "click", async e => { calls = await api("calls/get", { kind: e.target.dataset.get }); callLists(); loadCalls(); }, el); on("#cstop", "click", async () => { await api("calls/stop", {}); loadCalls(); }, el);
 }
 function refPage() {
