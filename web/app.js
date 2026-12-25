@@ -104,12 +104,13 @@ function thunder() {
 }
 
 // ---- pages --------------------------------------------------------------
+const menuLines = ["launch", "weather", "contacts", "ref", "setup"]; // a line goes above each of these in the menu
 const pages = {
   start: ["Getting started", startPage], rig: ["Radio setup", rigPage],
   launch: ["Launch", launchPage], pc: ["This PC", pcPage], updates: ["Updates", updatesPage], weather: ["Weather", weatherPage], bands: ["Bands", bandsPage], spots: ["Spots", spotsPage],
   calls: ["Callsigns", callsPage], contacts: ["Contacts", contactsPage], net: ["Net log", netPage], lists: ["Checklists", listsPage], ref: ["Frequencies", refPage], club: ["Club files", clubPage], tools: ["Calculators", toolsPage], setup: ["Setup", setupPage], help: ["Get help", helpPage],
 };
-$("nav").innerHTML = `<p class="brand"><b>Let's Play Radio</b>Ham radio made easy</p>` + Object.entries(pages).map(([k, [n]]) => `<button data-t="${k}">${n}</button>`).join("");
+$("nav").innerHTML = `<p class="brand"><b>Let's Play Radio</b>Ham radio made easy</p>` + Object.entries(pages).map(([k, [n]]) => `${menuLines.includes(k) ? "<hr>" : ""}<button data-t="${k}">${n}</button>`).join("");
 on("button", "click", e => go(e.target.dataset.t), $("nav"));
 const navGuide = () => { $("nav [data-t=start]").hidden = !!S.settings.guide?.hidden; };
 function go(t) {
@@ -140,7 +141,7 @@ function launchPage() {
   const shown = programs.filter(p => !p.hidden), have = shown.filter(p => p.found), miss = shown.filter(p => !p.found), hidden = programs.filter(p => p.hidden);
   const groups = [...new Set(have.map(p => p.group))];
   const kit = k => { const m = have.filter(p => p.kits.includes(k)); return `<button class="kit" data-kit="${k}"><b>Start ${k} kit</b><span>${m.length ? esc(m.map(p => p.name.replace("World Radio League", "WRL")).join(", ")) : "No programs found yet"}</span></button>`; };
-  page.innerHTML = `<div class="split"><div>
+  page.innerHTML = `<h1>Launch</h1><div class="split"><div>
   <div class="kits">${KITS.map(kit).join("")}</div><p class="small dim">Programs that are already open are left alone. To change a kit, use Edit on a program.</p>
   ${groups.map(g => `<h2>${esc(g)}</h2><div class="progs">${have.filter(p => p.group === g).map(p => `<div class="prog"><button data-run="${esc(p.id)}"><b>${esc(p.name)}</b><span>${esc(p.desc || p.path)}</span>${p.running ? "<em>Running</em>" : ""}</button><button class="more" data-edit="${esc(p.id)}" aria-label="Edit ${esc(p.name)}">Edit</button></div>`).join("")}</div>`).join("")}
   ${have.length ? "" : `<div class="panel"><h2>No ham programs were found on this PC</h2><p>Install one from the list below, or point the launcher at a program you already have.</p></div>`}
