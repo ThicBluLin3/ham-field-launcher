@@ -53,12 +53,14 @@ type Channel struct {
 	Freq string `json:"freq"`
 	Tone string `json:"tone"`
 	Note string `json:"note"`
+	Club string `json:"club,omitempty"` // id of the club file it came from
 }
 
 type Checklist struct {
 	Name  string   `json:"name"`
 	Items []string `json:"items"`
 	Done  []bool   `json:"done"`
+	Club  string   `json:"club,omitempty"` // id of the club file it came from
 }
 
 type Config struct {
@@ -66,6 +68,8 @@ type Config struct {
 	Programs   []ProgramEdit `json:"programs"`
 	Channels   []Channel     `json:"channels"`
 	Checklists []Checklist   `json:"checklists"`
+	Clubs      []Club        `json:"clubs"`  // club files that were added
+	MyClub     Club          `json:"myClub"` // the file the user makes for a club
 }
 
 type NetEntry struct {

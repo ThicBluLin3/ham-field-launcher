@@ -10,6 +10,7 @@ One window for ham radio in the field on Windows, made for RACES, POTA and SOTA.
 - USB GPS for your grid square and a clock check without internet
 - Get help page: makes a report to read and share by hand, without your callsign or location
 - Calculators: wire antenna lengths, battery time, distance and heading
+- Club files: a club shares its repeaters, checklists and radio setups in one file, which holds information only
 - Radio setup page: choose a radio and sound interface, and get the cable, menu settings, sound and push-to-talk steps for that pair
 - Finds the ham programs on the PC and starts them, one at a time or as a kit
 - UTC and local time, National Weather Service forecast, alerts and radar, band conditions
