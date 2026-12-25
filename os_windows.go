@@ -453,3 +453,14 @@ func folderItems(folder string) [][2]string {
 // storeApps reads Windows' full app list, the only place that Microsoft Store
 // apps are listed.
 func storeApps() []App { return appList(folderItems("shell:AppsFolder")) }
+
+// runningFile is where Windows says this program's file is now, which follows
+// a move that os.Executable does not see.
+func runningFile() string {
+	b := make([]uint16, 32768)
+	n := uint32(len(b))
+	if windows.QueryFullProcessImageName(windows.CurrentProcess(), 0, &b[0], &n) != nil {
+		return ""
+	}
+	return windows.UTF16ToString(b[:n])
+}

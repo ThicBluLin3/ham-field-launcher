@@ -554,3 +554,19 @@ func TestRestartDuringUpdates(t *testing.T) {
 		t.Error("restarted with nothing to install")
 	}
 }
+
+// A launcher that was moved while open must say so, and keep the download.
+func TestUpdateAfterMove(t *testing.T) {
+	dir := t.TempDir()
+	s := newSelfUpdater(dir, filepath.Join(dir, "gone.exe"), newFeeds(dir), nil)
+	os.MkdirAll(s.dir, 0o755)
+	if err := saveJSON(s.record(), manifest{Version: "99.0.0"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.apply(); err == nil || !strings.Contains(err.Error(), "moved") {
+		t.Errorf("got %v", err)
+	}
+	if !s.pending() {
+		t.Error("the download was thrown away")
+	}
+}

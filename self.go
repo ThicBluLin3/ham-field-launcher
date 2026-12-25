@@ -187,6 +187,14 @@ func (s *selfUpdater) apply() error {
 	if err := loadJSON(s.record(), &m); err != nil {
 		return err
 	}
+	// The file can be moved while it runs, which leaves the first path stale.
+	if _, err := os.Stat(s.exe); err != nil {
+		p := runningFile()
+		if _, err := os.Stat(p); p == "" || err != nil {
+			return errors.New("the launcher's file was moved while it was open. Close this window, open the launcher from its new place, and try again")
+		}
+		s.exe = p
+	}
 	defer func() {
 		os.Remove(s.record())
 		os.Remove(s.record() + ".bak")

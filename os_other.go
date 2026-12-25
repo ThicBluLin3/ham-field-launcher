@@ -45,3 +45,5 @@ func wingetUpgrades() ([]wingetRow, error) {
 	b, _ := os.ReadFile(filepath.Join(os.Getenv("HFL_TEST_ROOT"), "winget.txt"))
 	return parseWinget(string(b)), nil
 }
+
+func runningFile() string { return "" }
