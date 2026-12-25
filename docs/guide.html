@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fldigi setup guide</title>
+<meta name="description" content="Set up fldigi, flmsg, flamp and flwrap on a Windows PC, connect a radio, and send your first digital message.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="hero" style="background:#0b3f50"><nav class="wrap top" aria-label="Main">
+  <a class="home" href="index.html"><img src="icon.svg" alt="" width="34" height="34">Let's Play Radio</a>
+  <a href="index.html#does">What it does</a><a href="index.html#learn">Learn</a><a href="index.html#questions">Questions</a>
+</nav></header>
+<main class="band"><div class="wrap"><article class="guide">
+<h1 style="font-size:clamp(38px,5vw,56px);margin-bottom:20px">Fldigi setup guide for Windows</h1>
+<p>This guide sets up fldigi, flmsg, flamp and flwrap on a Windows PC, for digital messages over a VHF or UHF FM radio. It's based on K4REF's six-part video series.</p>
+<div class="note"><p>The software steps were done on two PCs in December 2026. No radio was connected, so the sound and on-air steps come from the makers' instructions and have not been tested.</p></div>
+<nav class="toc" aria-label="Steps"><a href="#install">1. Install</a><a href="#station">2. Your details</a><a href="#radio">3. Radio</a><a href="#fldigi">4. Fldigi</a><a href="#flmsg">5. Flmsg and flamp</a><a href="#macros">6. Macros</a><a href="#air">7. On the air</a><a href="#trouble">Problems</a></nav>
+
+<h2>What each program does</h2>
+<div class="scroll"><table><tr><th>Program</th><th>Version used</th><th>What it does</th></tr>
+<tr><td>Fldigi</td><td>4.2.13</td><td>Turns text into radio tones and tones back into text</td></tr>
+<tr><td>flmsg</td><td>4.0.24</td><td>Fills in and reads message forms, such as ICS forms</td></tr>
+<tr><td>flamp</td><td>2.2.14</td><td>Sends files in blocks, so missed pieces can be sent again</td></tr>
+<tr><td>flwrap</td><td>1.3.6</td><td>Wraps a file with a check that it arrived intact (optional)</td></tr></table></div>
+
+<h2>Before you start</h2>
+<ul><li>A Windows PC</li>
+<li>An FM radio. The radio steps here are for a Yaesu FTM-150.</li>
+<li>A sound interface that connects the PC to the radio's data jack. The steps here are for a Masters Communications DRA-50M. To try fldigi without one, hold the radio near the PC's microphone and speakers.</li>
+<li>The right cable. The FTM-150's data jack has 10 pins and the DRA-50M's has 6. Use Masters' <a href="https://masterscommunications.com/products/cables/din6-164.html">DIN6-164 cable</a>, or a Yaesu CT-164 adapter plus a 6-pin cable such as the DRAC-12.</li>
+<li>An amateur license to transmit. Anyone can listen and decode without one.</li></ul>
+
+<h2 id="install">1. Install the programs</h2>
+<ol><li>Download the newest file ending in <code>_setup.exe</code> for each program from its maker's site: <a href="https://www.w1hkj.org/files/fldigi/">fldigi</a>, <a href="https://www.w1hkj.org/files/flmsg/">flmsg</a>, <a href="https://www.w1hkj.org/files/flwrap/">flwrap</a> and <a href="https://www.w1hkj.org/files/flamp/">flamp</a>.</li>
+<li>Run them one at a time, fldigi first. Click <b>Yes</b> when Windows asks, keep the default folder, then click <b>Close</b>.</li>
+<li>If you have an older fldigi, use the desktop icon with the new version number.</li>
+<li>If Windows blocks an installer, stop and find out why before trying again.</li></ol>
+
+<h2 id="station">2. Enter your station details</h2>
+<ol><li>Open fldigi. The first run offers a setup wizard. Later, use the <b>Configure</b> menu.</li>
+<li>On the Operator-Station page, enter your callsign, name, town and grid locator.</li>
+<li>Press <b>Save</b>. The macros in step 6 use these details.</li></ol>
+
+<h2 id="radio">3. Connect the radio and choose the sound devices</h2>
+<p>If the interface isn't connected, leave fldigi on <b>File I/O only</b> and skip to step 4.</p>
+<ol><li>On the DRA-50M's circuit board, set jumper <b>JU7</b> to <b>A</b> (1200). It normally comes on B (9600). Leave <b>JU5</b> on A and <b>JU3</b> off.</li>
+<li>On the FTM-150, open the menu and set <b>46 DATA SPEED</b> to 1200. It must match JU7. Set <b>45 DATA BAND</b> to the band you'll use for digital.</li>
+<li>Turn the radio off. Connect the interface to the radio's data jack and plug it into the PC's USB port. Turn the radio on, then open fldigi.</li>
+<li>Go to <b>Configure</b>, <b>Config Dialog</b>, <b>Soundcard</b>, <b>Devices</b> and choose <b>PortAudio</b>.</li>
+<li>Pick the interface for both <b>Capture</b> and <b>Playback</b>. Windows usually calls it something like USB PnP Sound Device or USB Audio Device. If you can't tell which it is, unplug it and see which name disappears.</li>
+<li>Under <b>Rig Control</b>, open the <b>C-Media PTT</b> page, pick the interface, leave the line on GPIO-3 and turn it on. Leave every other push-to-talk option off, including <b>Hardware PTT</b>, which doesn't work with this interface.</li>
+<li>Connect an antenna or dummy load, set the radio to low power on a clear simplex frequency and give your callsign. Press <b>Test</b> on that page. The interface's push-to-talk light should flash for about 2 seconds. Some radios can't follow that quick keying, so a short normal transmission is the better check.</li>
+<li>Save, then close and reopen fldigi.</li>
+<li>In Windows sound settings, set the normal speakers and microphone back as the defaults, so PC sounds don't go out over the air.</li></ol>
+<h3>Set the levels</h3>
+<ol><li><b>Receive:</b> open the radio's squelch so you hear noise. Turn the interface's receive control, <b>R12</b>, until fldigi's waterfall shows the noise clearly and its level light isn't red. If the level won't hold steady, turn off automatic gain (AGC) and signal enhancements for the interface in Windows sound settings.</li>
+<li><b>Transmit:</b> listen on a second radio. Start with the interface's transmit control, <b>R14</b>, fully counterclockwise and send a test. Turn it up slowly until the sound stops getting louder or distorts, then turn it back down noticeably.</li></ol>
+
+<h2 id="fldigi">4. Set up fldigi</h2>
+<div class="scroll"><table><tr><th>Setting</th><th>Value</th><th>Where</th></tr>
+<tr><td>Mode</td><td>MT63-2KL, at 1500 on the waterfall</td><td>Main window</td></tr>
+<tr><td>Waterfall lower limit</td><td>300 Hz</td><td>Config Dialog, Waterfall, FFT Processing</td></tr>
+<tr><td>Waterfall upper limit</td><td>3500 Hz</td><td>Config Dialog, Waterfall, FFT Processing</td></tr>
+<tr><td>RsID search of the whole passband</td><td>On</td><td>Config Dialog, IDs, RsID</td></tr>
+<tr><td>RsID receive modes</td><td>BPSK-31 unchecked</td><td>Config Dialog, IDs, RsID</td></tr>
+<tr><td>RsID transmit modes</td><td>NULL unchecked</td><td>Config Dialog, IDs, RsID</td></tr>
+<tr><td>Video ID</td><td>Off</td><td>Main window</td></tr>
+<tr><td>Squelch (SQL)</td><td>Off</td><td>Main window</td></tr>
+<tr><td>Rig control</td><td>Off</td><td>Config Dialog, Rig Control</td></tr></table></div>
+<p>With rig control off, fldigi can't read or tune the radio. The frequency it shows is only a label.</p>
+<p>RsID is a short burst that tells other stations which mode is being sent. <b>RxID</b> lets fldigi switch modes for you, and <b>TxID</b> sends the burst before you transmit. Opening flmsg can turn both on, so check them before you go on the air. When you're done, choose <b>Configure</b>, then <b>Save Config</b>.</p>
+
+<h2 id="flmsg">5. Set up flmsg and flamp</h2>
+<ol><li>In fldigi's configuration window, open the <b>NBEMS</b> page. Turn on opening the message folder, and set the flmsg location to <code>C:\Program Files (x86)\flmsg-4.0.24\flmsg.exe</code>.</li>
+<li>On the <b>Autostart</b> page, set flamp to <code>C:\Program Files (x86)\flamp-2.2.14\flamp.exe</code> and enable it. Flamp then opens with fldigi.</li>
+<li>Save. If you installed other versions, change the folder names to match.</li>
+<li>In flamp, enter your callsign and your town and grid. It should show <b>CONNECTED</b> while fldigi is open.</li>
+<li>On flamp's <b>Configure</b> tab, turn on syncing fldigi to flamp's mode and changing fldigi's mode before sending. On the <b>Transmit</b> tab, choose MT63-2KL. Don't press the transmit buttons under the list.</li>
+<li>Open flmsg, enter your callsign and choose MT63-2KL. In its configuration, turn on opening received forms in the browser and turn off syncing its mode to fldigi.</li>
+<li>Close flmsg and flamp from their <b>File</b> menus so they save.</li></ol>
+<p>Flwrap needs no setup.</p>
+
+<h2 id="macros">6. Add four macro buttons</h2>
+<p>Right-click an empty macro button to edit it. Fldigi fills in the parts in angle brackets.</p>
+<div class="scroll"><table><tr><th>Button</th><th>Text</th></tr>
+<tr><td>MT63-2KL</td><td><code>&lt;MODEM:MT63-2KL&gt;</code></td></tr>
+<tr><td>Oliv 8/500</td><td><code>&lt;MODEM:OLIVIA-8/500&gt;</code></td></tr>
+<tr><td>Check-in</td><td><code>de &lt;MYCALL&gt;</code>, then <code>&lt;MYNAME&gt; in &lt;MYQTH&gt; &lt;MYLOC&gt;</code>, then <code>Checking in, no traffic.</code>, then <code>de &lt;MYCALL&gt; k</code></td></tr>
+<tr><td>Station</td><td>Your name, <code>&lt;MYQTH&gt;</code>, radio, power, antenna and <code>&lt;VER&gt;</code></td></tr></table></div>
+<p>The first two switch mode. The last two put text in the transmit box but do not key the radio, so you can check it first. To find empty buttons, click the small number at the right end of the macro row to change sets.</p>
+<p>Some of fldigi's own buttons on sets 1 and 2, such as CQ, transmit as soon as you click them.</p>
+
+<h2 id="air">7. Get on the air</h2>
+<h3>Receive first</h3>
+<ol><li>Tune to a local digital net and open the radio's squelch if weak signals are being cut off.</li>
+<li>Place the radio's speaker near the PC microphone, or connect the interface cable.</li>
+<li>Pick the mode the net uses. Click the signal on the waterfall, or let RxID find it.</li></ol>
+<h3>Then transmit</h3>
+<ol><li>Choose the mode, turn on <b>TxID</b> and type your message.</li>
+<li>Click <b>T/R</b> in fldigi. The interface keys the radio. Without an interface, hold the radio's push-to-talk for a second first.</li>
+<li>When the tones stop, check that the radio is back on receive.</li>
+<li>Ask another station how you decode. If the text is garbled, lower the transmit level before raising it.</li>
+<li>Keep each message under 3 minutes. The FTM-150's time-out timer (menu <b>11 TOT</b>) stops the transmission after that, unless you change it.</li></ol>
+<p>Use low power for long messages, because digital modes work the radio harder than speech. Check your radio's manual for its limits. Give your callsign at least every 10 minutes and at the end.</p>
+
+<h2 id="trouble">If something doesn't work</h2>
+<div class="scroll"><table><tr><th>Problem</th><th>Check</th></tr>
+<tr><td>Waterfall is blank</td><td><b>File I/O only</b> is off, the radio's sound card is chosen, and Windows allows apps to use the microphone</td></tr>
+<tr><td>Waterfall moves but text is nonsense</td><td>The mode matches the sender's, and RxID is on</td></tr>
+<tr><td>Others can't decode you</td><td>The PC volume isn't too high, and the room is quiet if you're using a microphone</td></tr>
+<tr><td>flmsg doesn't open</td><td>The folder in step 5 matches your installed version</td></tr>
+<tr><td>Radio doesn't transmit</td><td>C-Media PTT is the only push-to-talk option turned on, and the interface is chosen for both Capture and Playback</td></tr></table></div>
+
+<h2>Back up your settings</h2>
+<p>Close fldigi and copy the <code>fldigi.files</code> and <code>NBEMS.files</code> folders from your Windows user folder. To go back, close fldigi and put the copies back.</p>
+
+<h2>Videos and sources</h2>
+<p>K4REF's <a href="https://www.youtube.com/playlist?list=PL0-gH_7Nm60Z6p2neDg9pZxIbGPPkDNmh">video playlist</a> shows this setup in about 90 minutes. The videos are from 2017, so some screens look different from fldigi 4.2.13.</p>
+<ul><li>Fldigi manual: <a href="https://www.w1hkj.org/FldigiHelp/configuration_page.html">first setup</a>, <a href="https://www.w1hkj.org/FldigiHelp/sound_card_configuration_page.html">sound card</a>, <a href="https://www.w1hkj.org/FldigiHelp/id_configuration_page.html">RsID</a> and <a href="https://www.w1hkj.org/FldigiHelp/rig_config_page.html">rig control</a></li>
+<li>Masters Communications: <a href="https://www.masterscommunications.com/products/radio-adapter/dra/txt/dra50m-jumpers.txt">jumpers</a>, <a href="https://www.masterscommunications.com/products/radio-adapter/faq/hardware-ptt.html">push-to-talk</a>, <a href="https://www.masterscommunications.com/products/radio-adapter/faq/setting-audio-levels.html">audio levels</a> and <a href="https://masterscommunications.com/products/radio-adapter/faq/radios-with-mini-din6.html">cables by radio</a></li>
+<li><a href="http://www.radiomanual.info/schemi/YAESU_VU/FTM-150E_R_advanced_user_2024.pdf">Yaesu FTM-150 advance manual</a></li></ul>
+</article></div></main>
+<footer><div class="wrap"><div><p><strong>Let's Play Radio</strong> is an independent project. The makers of the radios and programs named here, and K4REF, don't run or endorse it.</p></div>
+<nav aria-label="Footer"><a href="index.html">Home</a><a href="https://github.com/ThicBluLin3/ham-field-launcher">Code on GitHub</a></nav></div></footer>
+</body>
+</html>
