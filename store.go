@@ -11,15 +11,16 @@ import (
 )
 
 type Settings struct {
-	Callsign string   `json:"callsign"`
-	Operator string   `json:"operator"`
-	Grid     string   `json:"grid"`
-	Lat      *float64 `json:"lat"`
-	Lon      *float64 `json:"lon"`
-	Theme    string   `json:"theme"`
-	Sound    bool     `json:"sound"`
-	Updates  string   `json:"updates"` // "auto", or "manual"
-	KeepOld  bool     `json:"keepOld"` // do not update the launcher itself
+	Callsign  string   `json:"callsign"`
+	Operator  string   `json:"operator"`
+	Grid      string   `json:"grid"`
+	Lat       *float64 `json:"lat"`
+	Lon       *float64 `json:"lon"`
+	Theme     string   `json:"theme"`
+	Sound     bool     `json:"sound"`
+	Updates   string   `json:"updates"`   // "auto", or "manual"
+	KeepOld   bool     `json:"keepOld"`   // do not update the launcher itself
+	KeepCalls bool     `json:"keepCalls"` // do not update the callsign lists every week
 }
 
 // ProgramEdit is what the user changed about one program.

@@ -399,6 +399,31 @@ var (
 	bhidShellFolder = windows.GUID{Data1: 0x3981e224, Data2: 0xf559, Data3: 0x11d3, Data4: [8]byte{0x8e, 0x3a, 0x00, 0xc0, 0x4f, 0x68, 0x37, 0xd5}}
 )
 
+// meteredNetwork tells whether Windows counts the data used on the present
+// connection, as it does for most phone hotspots.
+func meteredNetwork() bool {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	if windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED) == nil {
+		defer windows.CoUninitialize()
+	}
+	class := windows.GUID{Data1: 0xdcb00c01, Data2: 0x570f, Data3: 0x4a9b, Data4: [8]byte{0x8d, 0x69, 0x19, 0x9f, 0xdb, 0xa5, 0x72, 0x3b}} // NetworkListManager
+	iid := windows.GUID{Data1: 0xdcb00008, Data2: 0x570f, Data3: 0x4a9b, Data4: [8]byte{0x8d, 0x69, 0x19, 0x9f, 0xdb, 0xa5, 0x72, 0x3b}}   // INetworkCostManager
+	var m *comObject
+	const anyServer = 0x17
+	hr, _, _ := windows.NewLazySystemDLL("ole32.dll").NewProc("CoCreateInstance").Call(uintptr(unsafe.Pointer(&class)), 0, anyServer, uintptr(unsafe.Pointer(&iid)), uintptr(unsafe.Pointer(&m)))
+	if hr != 0 || m == nil {
+		return false
+	}
+	defer m.release()
+	var cost uint32
+	if !m.call(3, uintptr(unsafe.Pointer(&cost)), 0) { // GetCost
+		return false
+	}
+	const fixed, variable, overLimit, roaming = 0x2, 0x4, 0x10000, 0x40000
+	return cost&(fixed|variable|overLimit|roaming) != 0
+}
+
 // folderItems lists a Windows shell folder as pairs of name and address.
 func folderItems(folder string) [][2]string {
 	runtime.LockOSThread()

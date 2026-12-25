@@ -39,6 +39,7 @@ func searchRoots() []scanRoot {
 func registryVersions() [][2]string     { return nil }
 func fileVersion(string) string         { return "" }
 func onBattery() bool                   { return false }
+func meteredNetwork() bool              { return false }
 func runInstaller(string, string) error { return nil }
 func wingetInstall(string) error        { return nil }
 func wingetUpgrades() ([]wingetRow, error) {

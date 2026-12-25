@@ -61,6 +61,7 @@ type License struct {
 type callList struct {
 	Date  time.Time `json:"date"` // of the FCC's file
 	Count int       `json:"count"`
+	Stamp string    `json:"stamp"` // the server's own date for the file
 }
 
 type callbook struct {
@@ -72,8 +73,16 @@ type callbook struct {
 	busy    string // kind being downloaded
 	stage   string
 	problem string
+	news    string // what the last download came to, when there was nothing new
+	waiting string // why the weekly update is holding off
+	retry   time.Time
 	cancel  context.CancelFunc
 }
+
+// The FCC writes new files each Sunday.
+const callsEvery = 7 * 24 * time.Hour
+
+var errNoNews = errors.New("the FCC has no newer list yet")
 
 func newCallbook(dir string, f *feeds) *callbook {
 	c := &callbook{dir: filepath.Join(dir, "calls"), feeds: f, lists: map[string]callList{}}
@@ -83,7 +92,52 @@ func newCallbook(dir string, f *feeds) *callbook {
 			delete(c.lists, k)
 		}
 	}
+	for _, p := range []string{"*.zip", "*.new"} { // from a download cut off by closing the launcher
+		left, _ := filepath.Glob(filepath.Join(c.dir, p))
+		for _, f := range left {
+			os.Remove(f)
+		}
+	}
 	return c
+}
+
+// loop keeps the lists that were downloaded once up to date, while the
+// launcher is open.
+func (c *callbook) loop(on func() bool) {
+	time.Sleep(2 * time.Minute)
+	for {
+		c.step(time.Now(), on(), onBattery(), meteredNetwork())
+		time.Sleep(10 * time.Minute)
+	}
+}
+
+// step starts the download of one list that is a week old. The files are too
+// large for a phone's data plan or a battery, so those wait.
+func (c *callbook) step(now time.Time, on, battery, metered bool) {
+	c.mu.Lock()
+	due := ""
+	for _, k := range []string{"ham", "gmrs"} {
+		l, ok := c.lists[k]
+		if age := now.Sub(l.Date); ok && due == "" && (age >= callsEvery || age < 0) {
+			due = k
+		}
+	}
+	c.waiting = ""
+	if due == "" || !on || c.busy != "" {
+		c.mu.Unlock()
+		return
+	}
+	switch {
+	case metered:
+		c.waiting = "The weekly update is waiting for a connection that Windows does not mark as metered."
+	case battery:
+		c.waiting = "The weekly update is waiting for the PC to be plugged in."
+	}
+	hold := c.waiting != "" || now.Before(c.retry)
+	c.mu.Unlock()
+	if !hold {
+		c.start(due)
+	}
 }
 
 func (c *callbook) path(kind string) string { return filepath.Join(c.dir, kind+".txt") }
@@ -95,7 +149,7 @@ func (c *callbook) view() any {
 	for k, v := range c.lists {
 		l[k] = v
 	}
-	return map[string]any{"lists": l, "busy": c.busy, "stage": c.stage, "problem": c.problem}
+	return map[string]any{"lists": l, "busy": c.busy, "stage": c.stage, "problem": c.problem, "news": c.news, "waiting": c.waiting}
 }
 
 func (c *callbook) setStage(s string) { c.mu.Lock(); c.stage = s; c.mu.Unlock() }
@@ -111,16 +165,20 @@ func (c *callbook) start(kind string) error {
 		return errors.New("a list is already being downloaded")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	c.busy, c.stage, c.problem, c.cancel = kind, "Connecting to the FCC", "", cancel
+	c.busy, c.stage, c.problem, c.news, c.waiting, c.cancel = kind, "Connecting to the FCC", "", "", "", cancel
+	stamp := c.lists[kind].Stamp
 	go func() {
-		l, err := c.load(ctx, kind)
+		l, err := c.load(ctx, kind, stamp)
 		stopped := ctx.Err() != nil
 		cancel()
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		c.busy, c.stage, c.cancel = "", "", nil
 		if err != nil {
-			if !stopped {
+			c.retry = time.Now().Add(6 * time.Hour)
+			if err == errNoNews {
+				c.news = callKinds[kind].name + ": " + err.Error()
+			} else if !stopped {
 				log.Printf("callsign list %s: %v", kind, err)
 				c.problem = plainError(err)
 			}
@@ -142,7 +200,9 @@ func (c *callbook) stop() {
 	}
 }
 
-func (c *callbook) load(ctx context.Context, kind string) (callList, error) {
+// load fetches a list and puts it in place of the one before it, which stays
+// in use until the new one is complete.
+func (c *callbook) load(ctx context.Context, kind, stamp string) (callList, error) {
 	var none callList
 	if err := os.MkdirAll(c.dir, 0o755); err != nil {
 		return none, err
@@ -150,7 +210,8 @@ func (c *callbook) load(ctx context.Context, kind string) (callList, error) {
 	zipPath, next := filepath.Join(c.dir, kind+".zip"), c.path(kind)+".new"
 	defer os.Remove(zipPath)
 	defer os.Remove(next)
-	if err := c.download(ctx, fccBase+callKinds[kind].file, zipPath); err != nil {
+	stamp, err := c.download(ctx, fccBase+callKinds[kind].file, zipPath, stamp)
+	if err != nil {
 		return none, err
 	}
 	c.setStage("Sorting the list")
@@ -158,10 +219,20 @@ func (c *callbook) load(ctx context.Context, kind string) (callList, error) {
 	if err != nil {
 		return none, err
 	}
+	// A far shorter list means a bad file at the FCC, not thousands of lost licenses.
+	c.mu.Lock()
+	before := c.lists[kind].Count
+	c.mu.Unlock()
+	if l.Count*2 < before {
+		return none, errors.New("the new list was much shorter than the saved one, so the saved one was kept")
+	}
+	l.Stamp = stamp
 	return l, os.Rename(next, c.path(kind))
 }
 
-func (c *callbook) download(ctx context.Context, url, to string) error {
+// download saves url, unless it is still the file that have is the date of.
+// It returns the server's date for the file.
+func (c *callbook) download(ctx context.Context, url, to, have string) (string, error) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	// The file is large, so there is no limit on the whole, only on silence.
@@ -169,23 +240,30 @@ func (c *callbook) download(ctx context.Context, url, to string) error {
 	defer quiet.Stop()
 	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 	if err != nil {
-		return err
+		return "", err
 	}
 	req.Header.Set("User-Agent", "HamFieldLauncher/"+version)
+	if have != "" {
+		req.Header.Set("If-Modified-Since", have)
+	}
 	r, err := http.DefaultClient.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
-			return context.Cause(ctx)
+			return "", context.Cause(ctx)
 		}
-		return err
+		return "", err
 	}
 	defer r.Body.Close()
+	stamp := r.Header.Get("Last-Modified")
+	if r.StatusCode == http.StatusNotModified || have != "" && stamp == have {
+		return "", errNoNews
+	}
 	if r.StatusCode != 200 {
-		return statusError{req.URL.Host, r.StatusCode}
+		return "", statusError{req.URL.Host, r.StatusCode}
 	}
 	f, err := os.Create(to)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer f.Close()
 	buf := make([]byte, 256<<10)
@@ -195,7 +273,7 @@ func (c *callbook) download(ctx context.Context, url, to string) error {
 		if n > 0 {
 			quiet.Reset(time.Minute)
 			if _, err := f.Write(buf[:n]); err != nil {
-				return err
+				return "", err
 			}
 			got += int64(n)
 			s := fmt.Sprintf("Downloaded %d MB", got>>20)
@@ -205,13 +283,13 @@ func (c *callbook) download(ctx context.Context, url, to string) error {
 			c.setStage(s)
 		}
 		if err == io.EOF {
-			return f.Close()
+			return stamp, f.Close()
 		}
 		if err != nil {
 			if ctx.Err() != nil {
-				return context.Cause(ctx)
+				return "", context.Cause(ctx)
 			}
-			return errors.New("the download was cut off. Try again")
+			return "", errors.New("the download was cut off. Try again")
 		}
 	}
 }

@@ -47,6 +47,12 @@ func (s *server) autoUpdates() bool {
 	return s.store.Conf.Settings.Updates == "auto"
 }
 
+func (s *server) weeklyCalls() bool {
+	s.store.mu.Lock()
+	defer s.store.mu.Unlock()
+	return !s.store.Conf.Settings.KeepCalls
+}
+
 func (s *server) handler() http.Handler {
 	m := http.NewServeMux()
 	m.Handle("GET /", s.static)
@@ -79,6 +85,7 @@ func (s *server) handler() http.Handler {
 		v.Callsign = clean(v.Callsign)
 		v.Updates = s.store.Conf.Settings.Updates // has its own switch
 		v.KeepOld = s.store.Conf.Settings.KeepOld
+		v.KeepCalls = s.store.Conf.Settings.KeepCalls
 		s.store.Conf.Settings = v
 		return v, s.store.saveConf()
 	}))
@@ -153,6 +160,14 @@ func (s *server) handler() http.Handler {
 			return nil, err
 		}
 		return s.calls.view(), nil
+	}))
+	m.HandleFunc("POST /api/calls/weekly", s.api(func(r *http.Request) (any, error) {
+		var v struct{ On bool }
+		if err := body(r, &v); err != nil {
+			return nil, err
+		}
+		s.store.Conf.Settings.KeepCalls = !v.On
+		return s.store.Conf.Settings, s.store.saveConf()
 	}))
 	m.HandleFunc("POST /api/calls/stop", s.free(func(r *http.Request) (any, error) { s.calls.stop(); return s.calls.view(), nil }))
 	m.HandleFunc("GET /api/clock", s.free(func(r *http.Request) (any, error) {

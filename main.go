@@ -123,6 +123,7 @@ func main() {
 	go self.loop()
 	go s.scan.run()
 	go s.up.loop()
+	go s.calls.loop(s.weeklyCalls)
 	go func() { log.Print(web.Serve(ln)) }()
 
 	if resuming {

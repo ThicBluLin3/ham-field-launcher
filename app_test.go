@@ -610,10 +610,16 @@ func TestCallsigns(t *testing.T) {
 		who.WriteString(en(strconv.Itoa(100+i), "", "", "First"+strconv.Itoa(i), "Last", "Town"))
 	}
 	gmrs := ulsZip(t, map[string]string{"HD.dat": many.String(), "EN.dat": who.String()})
-	online := true
+	online, stamp, sent := true, "Sun, 20 Dec 2026 14:31:24 GMT", 0
 	src := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == "/uls/l_amat.zip":
+			w.Header().Set("Last-Modified", stamp)
+			if r.Header.Get("If-Modified-Since") == stamp {
+				w.WriteHeader(304)
+				return
+			}
+			sent++
 			w.Write(ham)
 		case r.URL.Path == "/uls/l_gmrs.zip":
 			w.Write(gmrs)
@@ -643,10 +649,7 @@ func TestCallsigns(t *testing.T) {
 	if a := find("w1new"); !a.Exact || a.Found[0].Class != "General" || a.Found[0].State != "CT" || a.Found[0].Page != "https://wireless2.fcc.gov/x" || a.Source != "callook" {
 		t.Errorf("callook: %+v", a)
 	}
-	for _, k := range []string{"ham", "gmrs"} {
-		if err := c.start(k); err != nil {
-			t.Fatal(err)
-		}
+	wait := func() {
 		for range 500 {
 			c.mu.Lock()
 			busy := c.busy
@@ -656,6 +659,12 @@ func TestCallsigns(t *testing.T) {
 			}
 			time.Sleep(10 * time.Millisecond)
 		}
+	}
+	for _, k := range []string{"ham", "gmrs"} {
+		if err := c.start(k); err != nil {
+			t.Fatal(err)
+		}
+		wait()
 	}
 	if c.problem != "" || c.lists["ham"].Count != 3 || c.lists["gmrs"].Count != 3000 {
 		t.Fatalf("lists: %s %+v", c.problem, c.lists)
@@ -695,5 +704,67 @@ func TestCallsigns(t *testing.T) {
 	}
 	if n := newCallbook(dir, newFeeds(dir)); n.lists["gmrs"].Count != 3000 {
 		t.Error("the lists were forgotten")
+	}
+
+	// The weekly update.
+	now, week := time.Duration(0), callsEvery+time.Hour // ages of the saved list
+	try := func(what string, old time.Duration, on, battery, metered bool, want int) {
+		t.Helper()
+		sent, c.retry = 0, time.Time{}
+		if l, ok := c.lists["ham"]; ok {
+			l.Date = time.Now().Add(-old)
+			c.lists["ham"] = l
+		}
+		c.step(time.Now(), on, battery, metered)
+		wait()
+		if sent != want {
+			t.Errorf("%s: %d downloads, want %d", what, sent, want)
+		}
+	}
+	delete(c.lists, "gmrs")
+	try("same file", week, true, false, false, 0)
+	if c.news == "" || c.problem != "" {
+		t.Errorf("same file: news %q, problem %q", c.news, c.problem)
+	}
+	stamp = "Sun, 27 Dec 2026 14:31:24 GMT"
+	ham = ulsZip(t, map[string]string{"HD.dat": hd("7", "W0NXT", "A", "HA", soon) + hd("2", "K0TST", "A", "HV", soon), "EN.dat": en("7", "W0NXT", "", "Next", "Week", "Aspen"), "AM.dat": ""})
+	try("not a week yet", now, true, false, false, 0)
+	try("switched off", week, false, false, false, 0)
+	try("on battery", week, true, true, false, 0)
+	try("metered", week, true, false, true, 0)
+	if !strings.Contains(c.waiting, "metered") {
+		t.Errorf("waiting: %q", c.waiting)
+	}
+	good := ham
+	ham = good[:len(good)/2]
+	try("damaged file", week, true, false, false, 1)
+	if a := find("W0CLB"); !a.Exact || c.problem == "" {
+		t.Errorf("a damaged file replaced the list: %+v, %q", a, c.problem)
+	}
+	c.step(time.Now(), true, false, false) // right after a failure
+	wait()
+	if sent != 1 {
+		t.Error("tried again at once")
+	}
+	ham = ulsZip(t, map[string]string{"HD.dat": hd("7", "W0NXT", "A", "HA", soon), "EN.dat": "", "AM.dat": ""})
+	try("shrunken file", week, true, false, false, 1)
+	if a := find("W0CLB"); !a.Exact {
+		t.Error("a far shorter file replaced the list")
+	}
+	ham = good
+	try("new file", week, true, false, false, 1)
+	if a := find("W0NXT"); !a.Exact || a.Found[0].City != "Aspen" || c.lists["ham"].Stamp != stamp || c.problem != "" {
+		t.Errorf("new list: %+v, %q", a, c.problem)
+	}
+	if a := find("W0CLB"); a.Exact {
+		t.Error("the old list is still in use")
+	}
+	delete(c.lists, "ham")
+	try("never downloaded", week, true, false, false, 0)
+	os.WriteFile(filepath.Join(c.dir, "ham.zip"), nil, 0o644)
+	os.WriteFile(c.path("ham")+".new", nil, 0o644)
+	newCallbook(dir, newFeeds(dir))
+	if f, _ := filepath.Glob(filepath.Join(c.dir, "ham*")); len(f) != 1 {
+		t.Errorf("left on disk: %v", f)
 	}
 }
