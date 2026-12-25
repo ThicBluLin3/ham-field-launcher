@@ -1,0 +1,20 @@
+# Ham Field Launcher
+
+One window for ham radio in the field on Windows, made for RACES, POTA and SOTA.
+
+- Finds the ham programs on the PC and starts them, one at a time or as a kit
+- UTC and local time, National Weather Service forecast and alerts, band conditions
+- Live map of POTA and SOTA stations
+- ICS-309 net log, contact log with ADIF export, checklists, frequencies, grid tools
+- Checks programs for updates every two weeks, and keeps itself up to date
+- Keeps working offline with the last data it loaded
+
+## Get it
+
+Download [HamFieldLauncher.zip](https://github.com/ThicBluLin3/ham-field-launcher/raw/main/HamFieldLauncher.zip), unzip it and run `HamFieldLauncher.exe`. It needs Windows 10 or 11, 32-bit or 64-bit. The program is not signed, so Windows may ask before running it.
+
+## Build it
+
+With Go installed, run `./release.sh "What changed."` on Linux, macOS or WSL. It tests and builds the program, and writes `latest.json` and `HamFieldLauncher.exe.gz`, which running launchers update from once they are on `main`.
+
+Map outlines come from Natural Earth and the US Census Bureau, by way of the `world-atlas` and `us-atlas` packages.

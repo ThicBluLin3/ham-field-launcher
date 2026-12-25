@@ -1,0 +1,185 @@
+// Ham Field Launcher: one window that starts ham radio programs and shows
+// time, weather, band conditions, spots and field logs.
+//
+// The program is a small web server that listens only on this PC (127.0.0.1)
+// and shows its page in a Microsoft Edge app window.
+package main
+
+import (
+	"crypto/rand"
+	"embed"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"io/fs"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"time"
+)
+
+var version = "0.4.0" // a variable so a test build can claim another
+
+const preferredPort = 47311
+
+//go:embed web
+var webFiles embed.FS
+
+// idleTicks counts 5-second ticks since the window last checked in. Counting
+// ticks rather than clock time means a sleeping laptop does not close the app.
+var idleTicks atomic.Int32
+
+const maxIdleTicks = 48 // 4 minutes
+
+func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--version" {
+		fmt.Println(version)
+		return
+	}
+	dir := dataDir()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		fatal("Ham Field Launcher cannot create its data folder:\n" + err.Error())
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		fatal(err.Error())
+	}
+	// Set when a new version takes over from the one before it.
+	resumeAddr, resumeToken, resuming := strings.Cut(os.Getenv("HFL_RESUME"), " ")
+	os.Unsetenv("HFL_RESUME") // not for the programs started from here
+
+	// A second start opens another window on the copy that is already running.
+	runFile := filepath.Join(dir, "running.txt")
+	if b, err := os.ReadFile(runFile); err == nil && !resuming {
+		if u := strings.TrimSpace(string(b)); alreadyRunning(u) {
+			openWindow(u, dir)
+			return
+		}
+	}
+
+	if f, err := os.OpenFile(filepath.Join(dir, "launcher.log"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644); err == nil {
+		log.SetOutput(io.MultiWriter(f, os.Stderr))
+	}
+	log.Printf("version %s, data in %s", version, dir)
+
+	os.Remove(exe + ".old") // left by the last update
+	f := newFeeds(dir)
+	self := newSelfUpdater(dir, exe, f, func() bool { return true })
+	if !resuming && self.pending() { // downloaded last time, but not put in place
+		if err := self.apply(); err != nil {
+			log.Printf("launcher update: %v", err)
+		} else if startAgain(exe, "") == nil {
+			return
+		}
+	}
+
+	store, err := openStore(dir)
+	if err != nil {
+		fatal("Ham Field Launcher cannot read its saved data:\n" + err.Error())
+	}
+	var ln net.Listener
+	token := resumeToken
+	if resuming {
+		for range 50 { // the old version is letting go of the address
+			if ln, err = net.Listen("tcp", resumeAddr); err == nil {
+				break
+			}
+			time.Sleep(200 * time.Millisecond)
+		}
+	}
+	if ln == nil {
+		resuming = false
+		buf := make([]byte, 24)
+		if _, err := rand.Read(buf); err != nil {
+			fatal(err.Error())
+		}
+		token = hex.EncodeToString(buf)
+		if ln, err = net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", preferredPort)); err != nil {
+			if ln, err = net.Listen("tcp", "127.0.0.1:0"); err != nil {
+				fatal("Ham Field Launcher cannot start:\n" + err.Error())
+			}
+		}
+	}
+	url := fmt.Sprintf("http://%s/?t=%s", ln.Addr(), token)
+	os.WriteFile(runFile, []byte(url), 0o600)
+
+	static, _ := fs.Sub(webFiles, "web")
+	s := &server{store: store, token: token, host: ln.Addr().String(), static: http.FileServer(http.FS(static)), feeds: f, self: self, scan: newScan(dir)}
+	s.up = newUpdater(dir, s.feeds, s.programs, s.autoUpdates)
+	self.on = s.selfUpdates
+	s.restart = func() {
+		s.up.work.Lock() // let a running update finish
+		ln.Close()
+		if err := startAgain(exe, ln.Addr().String()+" "+token); err != nil {
+			log.Print(err)
+		}
+		os.Exit(0)
+	}
+	go self.loop()
+	go s.scan.run()
+	go s.up.loop()
+	go func() { log.Print(http.Serve(ln, s.handler())) }()
+
+	if resuming {
+		log.Print("carrying on in the open window")
+	} else if os.Getenv("HFL_NO_WINDOW") == "" {
+		openWindow(url, dir)
+	} else {
+		fmt.Println(url)
+	}
+	for range time.Tick(5 * time.Second) {
+		if idleTicks.Add(1) > maxIdleTicks {
+			break
+		}
+	}
+	s.up.work.Lock() // let a running update finish
+	if self.pending() {
+		if err := self.apply(); err != nil {
+			log.Printf("launcher update: %v", err)
+		}
+	}
+	if b, _ := os.ReadFile(runFile); string(b) == url {
+		os.Remove(runFile)
+	}
+	log.Print("window closed, exiting")
+}
+
+func alreadyRunning(u string) bool {
+	if !strings.HasPrefix(u, "http://127.0.0.1:") {
+		return false
+	}
+	c := http.Client{Timeout: 2 * time.Second}
+	r, err := c.Get(strings.Replace(u, "/?t=", "/hello?t=", 1))
+	if err != nil {
+		return false
+	}
+	defer r.Body.Close()
+	b, _ := io.ReadAll(io.LimitReader(r.Body, 64))
+	return string(b) == "ham-field-launcher "+version // an older copy still closing down does not count
+}
+
+// dataDir keeps data beside the exe when a HamFieldData folder is there (for a
+// USB stick), and in the user's AppData folder otherwise.
+func dataDir() string {
+	if exe, err := os.Executable(); err == nil {
+		p := filepath.Join(filepath.Dir(exe), "HamFieldData")
+		if st, err := os.Stat(p); err == nil && st.IsDir() {
+			return p
+		}
+	}
+	base, err := os.UserConfigDir()
+	if err != nil {
+		base = "."
+	}
+	return filepath.Join(base, "HamFieldLauncher")
+}
+
+func fatal(msg string) {
+	log.Print(msg)
+	messageBox("Ham Field Launcher", msg)
+	os.Exit(1)
+}

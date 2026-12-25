@@ -1,0 +1,480 @@
+package main
+
+import (
+	"compress/gzip"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+)
+
+func newTest(t *testing.T) (*server, func(method, path, body string) (int, string)) {
+	st, err := openStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &server{store: st, token: "secret", host: "127.0.0.1:1", static: http.NotFoundHandler(), feeds: newFeeds(st.dir), scan: newScan(st.dir)}
+	s.up = newUpdater(st.dir, s.feeds, s.programs, s.autoUpdates)
+	s.self = newSelfUpdater(st.dir, "", s.feeds, s.selfUpdates)
+	h := s.handler()
+	return s, func(method, path, body string) (int, string) {
+		r := httptest.NewRequest(method, "http://127.0.0.1:1"+path, strings.NewReader(body))
+		r.AddCookie(&http.Cookie{Name: "hfl", Value: "secret"})
+		r.Header.Set("X-HFL", "1")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code, w.Body.String()
+	}
+}
+
+func TestGuard(t *testing.T) {
+	s, _ := newTest(t)
+	try := func(method, url, cookie, header string) int {
+		r := httptest.NewRequest(method, url, strings.NewReader("{}"))
+		if cookie != "" {
+			r.AddCookie(&http.Cookie{Name: "hfl", Value: cookie})
+		}
+		if header != "" {
+			r.Header.Set("X-HFL", header)
+		}
+		w := httptest.NewRecorder()
+		s.handler().ServeHTTP(w, r)
+		return w.Code
+	}
+	for _, c := range []struct {
+		m, u, c, h string
+		want       int
+	}{
+		{"GET", "http://127.0.0.1:1/api/state", "", "", 403},
+		{"GET", "http://127.0.0.1:1/api/state", "wrong", "", 403},
+		{"GET", "http://evil.example/api/state", "secret", "", 403},
+		{"POST", "http://127.0.0.1:1/api/launch", "secret", "", 403},
+		{"POST", "http://127.0.0.1:1/api/launch?t=secret", "", "1", 403},
+		{"GET", "http://127.0.0.1:1/api/state", "secret", "", 200},
+		{"POST", "http://127.0.0.1:1/api/ping", "secret", "1", 200},
+	} {
+		if got := try(c.m, c.u, c.c, c.h); got != c.want {
+			t.Errorf("%s %s: got %d, want %d", c.m, c.u, got, c.want)
+		}
+	}
+}
+
+func TestContactsAndADIF(t *testing.T) {
+	s, call := newTest(t)
+	if code, b := call("POST", "/api/qso", `{"do":"save","entry":{"call":"w1aw","freq":"14.285","mode":"SSB"}}`); code != 400 || !strings.Contains(b, "callsign") {
+		t.Fatalf("logged with no station call: %d %s", code, b)
+	}
+	call("POST", "/api/settings", `{"callsign":"k0tst","grid":"DM79mr","lat":39.7,"lon":-104.9}`)
+	call("POST", "/api/qso", `{"do":"head","head":{"program":"POTA","myRef":"us-0005"}}`)
+	call("POST", "/api/qso", `{"do":"save","entry":{"call":"w1aw","freq":"14.0755","mode":"FT4","sent":"-10","rcvd":"-05","theirRef":"us-1234","notes":"café"}}`)
+	call("POST", "/api/qso", `{"do":"head","head":{"program":"SOTA","myRef":"W0C/FR-001"}}`)
+	call("POST", "/api/qso", `{"do":"save","entry":{"call":"n0abc","freq":"146.52","mode":"FM","sent":"59","rcvd":"59"}}`)
+	if code, _ := call("POST", "/api/qso", `{"do":"save","entry":{"call":"n0abc","freq":"13.5","mode":"FM"}}`); code != 400 {
+		t.Error("accepted a frequency outside the bands")
+	}
+	_, a := call("GET", "/export/contacts.adi?ref=US-0005&day="+time.Now().UTC().Format("2006-01-02"), "")
+	for _, want := range []string{"<STATION_CALLSIGN:5>K0TST", "<CALL:4>W1AW", "<BAND:3>20M", "<MODE:4>MFSK", "<SUBMODE:3>FT4", "<MY_SIG:4>POTA", "<MY_SIG_INFO:7>US-0005", "<SIG_INFO:7>US-1234", "<COMMENT:4>caf?"} {
+		if !strings.Contains(a, want) {
+			t.Errorf("POTA file lacks %s\n%s", want, a)
+		}
+	}
+	if strings.Contains(a, "N0ABC") {
+		t.Error("POTA file holds the SOTA contact")
+	}
+	_, b := call("GET", "/export/contacts.adi?ref=W0C%2FFR-001", "")
+	if !strings.Contains(b, "<MY_SOTA_REF:10>W0C/FR-001") || !strings.Contains(b, "<BAND:2>2M") {
+		t.Error(b)
+	}
+	// Saved to disk, and still there after a restart.
+	again, err := openStore(s.store.dir)
+	if err != nil || len(again.QSOs.Entries) != 2 {
+		t.Fatalf("after restart: %v, %d contacts", err, len(again.QSOs.Entries))
+	}
+	// A power cut that ruins the file falls back to the copy before it.
+	os.WriteFile(filepath.Join(s.store.dir, "contacts.json"), []byte("{\"entr"), 0o644)
+	again, err = openStore(s.store.dir)
+	if err != nil || len(again.QSOs.Entries) != 1 {
+		t.Fatalf("after damage: %v, %d contacts", err, len(again.QSOs.Entries))
+	}
+}
+
+func TestNetLog(t *testing.T) {
+	s, call := newTest(t)
+	call("POST", "/api/net", `{"do":"head","head":{"incident":"Flood <drill>","utc":true}}`)
+	call("POST", "/api/net", `{"do":"save","entry":{"from":"k0abc","to":"net","text":"=1+1","time":"2026-12-25T10:00:00Z"}}`)
+	_, b := call("POST", "/api/net", `{"do":"save","entry":{"from":"k0xyz","to":"net","text":"earlier","time":"2026-12-25T09:30:00Z"}}`)
+	if strings.Index(b, "K0XYZ") > strings.Index(b, "K0ABC") {
+		t.Error("entries are not in time order")
+	}
+	_, c := call("GET", "/export/ics309.csv", "")
+	if !strings.Contains(c, "2026-12-25,09:30,K0XYZ") || !strings.Contains(c, "'=1+1") {
+		t.Error(c)
+	}
+	_, h := call("GET", "/export/ics309.html", "")
+	if !strings.Contains(h, "Flood &lt;drill&gt;") || !strings.Contains(h, "12/25 09:30") {
+		t.Error(h)
+	}
+	_, b = call("POST", "/api/net", `{"do":"new"}`)
+	old, _ := filepath.Glob(filepath.Join(s.store.dir, "old logs", "net log*.json"))
+	if len(old) != 1 || strings.Contains(b, "K0ABC") {
+		t.Errorf("new log: %v %s", old, b)
+	}
+}
+
+func TestFindPrograms(t *testing.T) {
+	root := t.TempDir()
+	for _, f := range []string{"flrig-1.4.7/flrig.exe", "flrig-2.0.08/flrig.exe", "flrig-2.0.08/uninstall.exe", "../RMS Express/RMS Express.exe"} {
+		p := filepath.Join(root, "pf", f)
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		os.WriteFile(p, nil, 0o644)
+	}
+	get := func(id string, sc ...string) string {
+		var l []App
+		for _, s := range sc {
+			l = append(l, App{Name: s, Path: s + ".lnk"})
+		}
+		for _, k := range catalogue {
+			if k.id == id {
+				return k.find(l, []string{filepath.Join(root, "pf")})
+			}
+		}
+		return "?"
+	}
+	for _, c := range []struct{ got, want string }{
+		{get("flrig"), "flrig-2.0.08/flrig.exe"}, {get("winlink"), "RMS Express/RMS Express.exe"}, {get("fldigi"), ""},
+		{get("fldigi", "Fldigi-4.2.09", "Fldigi-4.2.10", "flarq"), "Fldigi-4.2.10.lnk"}, {get("wrl", "World Radio League"), "World Radio League.lnk"},
+		{get("varahf", "VARA", "VARA FM"), "VARA.lnk"}, {get("varafm", "VARA", "VARA FM"), "VARA FM.lnk"}, {get("wsjtx", "wsjtx"), "wsjtx.lnk"},
+	} {
+		if !strings.HasSuffix(filepath.ToSlash(c.got), c.want) || c.want == "" && c.got != "" {
+			t.Errorf("got %q, want %q", c.got, c.want)
+		}
+	}
+	if !junk.MatchString("Uninstall flrig") || !junk.MatchString("WRL CAT Control") {
+		t.Error("junk shortcuts are not skipped")
+	}
+}
+
+func TestFeedOffline(t *testing.T) {
+	f := newFeeds(t.TempDir())
+	good := func() (any, error) { return "sunny", nil }
+	bad := func() (any, error) { return nil, &net.DNSError{Err: "no such host"} }
+	if x := f.get("w", "a", 0, good); x.Error != "" || string(x.Data) != `"sunny"` {
+		t.Fatalf("%+v", x)
+	}
+	if x := f.get("w", "a", 0, bad); x.Error != "no internet connection" || string(x.Data) != `"sunny"` {
+		t.Errorf("offline should keep the saved copy: %+v", x)
+	}
+	if x := f.get("w", "b", time.Hour, bad); x.Data != nil {
+		t.Errorf("showed another place's weather: %+v", x)
+	}
+	if plainError(statusError{"x", 503}) == "" || plainError(errors.New("e")) != "e" {
+		t.Error("plainError")
+	}
+	if coord(39.739249) != "39.7392" || coord(-104.99035) != "-104.9904" || coord(40) != "40" {
+		t.Error(coord(39.739249), coord(-104.99035), coord(40))
+	}
+}
+
+func TestClock(t *testing.T) {
+	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pc.Close()
+	go func() {
+		b := make([]byte, 48)
+		_, a, _ := pc.ReadFrom(b)
+		r := make([]byte, 48)
+		r[0], r[1] = 0x24, 2
+		copy(r[24:32], b[40:48])
+		now := time.Now().Add(2500 * time.Millisecond)
+		for _, o := range []int{32, 40} {
+			binary.BigEndian.PutUint32(r[o:], uint32(now.Unix()+ntpEpoch))
+			binary.BigEndian.PutUint32(r[o+4:], uint32(int64(now.Nanosecond())<<32/1e9))
+		}
+		pc.WriteTo(r, a)
+	}()
+	d, err := clockOffset([]string{pc.LocalAddr().String()})
+	if err != nil || d < 2400*time.Millisecond || d > 2600*time.Millisecond {
+		t.Errorf("offset %v, %v; want 2.5s", d, err)
+	}
+}
+
+func TestSpaceFormat(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "scales") {
+			w.Write([]byte(`{"-1":{"R":{"Scale":"0"}},"0":{"DateStamp":"2026-12-24","R":{"Scale":"1","Text":"minor","MinorProb":null},"S":{"Scale":"0"},"G":{"Scale":null}}}`))
+			return
+		}
+		w.Write([]byte(`[{"time_tag":"2026-12-24T00:00:00","Kp":3.33,"a_running":18,"station_count":8},{"time_tag":"2026-12-24T03:00:00","Kp":4,"a_running":27,"station_count":8}]`))
+	}))
+	defer srv.Close()
+	defer func(o string) { swpcBase = o }(swpcBase)
+	swpcBase = srv.URL
+	v, err := newFeeds(t.TempDir()).space()
+	b, _ := json.Marshal(v)
+	if err != nil || !strings.Contains(string(b), `"r":"1","s":"0","g":"?","kp":4`) {
+		t.Errorf("%s %v", b, err)
+	}
+}
+
+func TestSearchFiles(t *testing.T) {
+	root := t.TempDir()
+	for _, f := range []string{"Radio/tools/flmsg.exe", "Radio/tools/flmsg-setup.exe", "Apps/WRL Desktop/WRL-Desktop.exe", "Windows/fldigi.exe", "a/b/c/d/e/flamp.exe", "Radio/flrig-1.0/flrig.exe", "Radio/flrig-2.0/flrig.exe", "Radio/other.exe"} {
+		p := filepath.Join(root, filepath.FromSlash(f))
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		os.WriteFile(p, nil, 0o644)
+	}
+	s := newScan(t.TempDir())
+	s.apps = searchFiles([]scanRoot{{root, 4}}, time.Now().Add(time.Minute))
+	got := map[string]string{}
+	for _, p := range listPrograms(nil, s.all()) {
+		if p.Path != "" {
+			got[p.ID] = filepath.ToSlash(strings.TrimPrefix(p.Path, root))
+		}
+	}
+	want := map[string]string{"flmsg": "/Radio/tools/flmsg.exe", "wrl": "/Apps/WRL Desktop/WRL-Desktop.exe", "flrig": "/Radio/flrig-2.0/flrig.exe"}
+	if len(got) != len(want) {
+		t.Errorf("got %v", got)
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("%s: got %q, want %q", k, got[k], v)
+		}
+	}
+}
+
+func TestWindowsLists(t *testing.T) {
+	a := appList([][2]string{{"World Radio League", "WRL.Desktop_8wekyb!App"}, {"Uninstall X", "x"}, {"Site", "https://x"}})
+	if len(a) != 1 || a[0].Path != `shell:AppsFolder\WRL.Desktop_8wekyb!App` {
+		t.Errorf("%+v", a)
+	}
+	for in, want := range map[string]string{`"C:\A b\app.exe",0`: `C:\A b\app.exe`, `C:\A\app.exe,-1`: `C:\A\app.exe`, `C:\A\app.exe`: `C:\A\app.exe`, `C:\A\unins000.exe`: "", `C:\A\x.ico`: "", ``: ""} {
+		if got := exeFromIcon(in); got != want {
+			t.Errorf("%s: got %q", in, got)
+		}
+	}
+}
+
+func TestOpenOnlyListed(t *testing.T) {
+	_, call := newTest(t)
+	if code, _ := call("POST", "/api/launch", `{"path":"C:\\\\Windows\\\\x.exe"}`); code != 400 {
+		t.Error("started a file that is not in the list")
+	}
+}
+
+func TestVersions(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		want bool
+	}{{"2.0.13", "2.0.08", true}, {"2.0.08", "2.0.8", false}, {"3.0.1", "3.0.1.0", false}, {"3.0.1.0", "3.0.1", false}, {"4.2.13", "4.2.9", true}, {"4.1", "4.2.1", false}, {"1.0", "", true}, {"5.0", "4.9.9", true}} {
+		if newer(c.a, c.b) != c.want {
+			t.Errorf("newer(%s, %s) is not %v", c.a, c.b, c.want)
+		}
+	}
+	k := catalogue[0]
+	if v := installedVersion(k, Program{Path: `/x/flrig-2.0.08/flrig.exe`}, [][2]string{{"flrig 2.0.10", ""}, {"fldigi", "9.0"}}); v != "2.0.10" {
+		t.Error(v)
+	}
+}
+
+func TestWinget(t *testing.T) {
+	out := "\r   - \r   \\ \r" + `Name                      Id                     Version   Verfügbar Quelle
+-----------------------------------------------------------------------------
+WSJT-X 2.7.0              JoeTaylor.WSJT-X       2.7.0     3.0.2     winget
+Größe Tool                Foo.Bar                < 1.0     1.2       winget
+2 Aktualisierungen verfügbar.
+
+Name  Id  Version Available
+-----------------------------
+Pinned Pin.Me 1 2
+`
+	r := parseWinget(strings.ReplaceAll(out, "\n", "\r\n"))
+	if len(r) != 2 || r[0] != (wingetRow{"WSJT-X 2.7.0", "JoeTaylor.WSJT-X", "2.7.0", "3.0.2"}) || r[1].Version != "1.0" {
+		t.Errorf("%+v", r)
+	}
+	if parseWinget("No installed package found.\r\n") != nil {
+		t.Error("made rows out of nothing")
+	}
+}
+
+const feedXML = `<rss xmlns:media="http://search.yahoo.com/mrss/"><channel>` +
+	`<item><title><![CDATA[/flrig/flrig-2.1.0-rc1_setup.exe]]></title><link>BASE/bad</link></item>` +
+	`<item><title><![CDATA[/flrig/flrig-2.0.9_setup.exe]]></title><link>BASE/old</link></item>` +
+	`<item><title><![CDATA[/flrig/flrig-2.0.13_setup.exe]]></title><link>BASE/file</link><media:content filesize="5"><media:hash algo="md5">HASH</media:hash></media:content></item></channel></rss>`
+
+func TestUpdateCheckAndDownload(t *testing.T) {
+	hash, body := "5d41402abc4b2a76b9719d911017c592", "hello"
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/rss") {
+			w.Write([]byte(strings.NewReplacer("BASE", srv.URL, "HASH", hash).Replace(feedXML)))
+		} else if r.URL.Path == "/file" {
+			w.Write([]byte(body))
+		}
+	}))
+	defer srv.Close()
+	defer func(o string) { sfBase = o }(sfBase)
+	sfBase = srv.URL
+	running := false
+	list := func() []Program {
+		return []Program{{ID: "flrig", Name: "flrig", Path: "/x/flrig-2.0.08/flrig.exe", Found: true, Running: running}, {ID: "chirp", Name: "CHIRP", Path: "/x/chirp.exe", Found: true}}
+	}
+	auto := true
+	u := newUpdater(t.TempDir(), newFeeds(t.TempDir()), list, func() bool { return auto })
+	if !u.due(time.Now()) {
+		t.Error("a first check is due at once")
+	}
+	u.check()
+	it := u.st.Items[0]
+	if it.State != "update" || it.Latest != "2.0.13" || it.Installed != "2.0.08" || !it.Can || u.st.Items[1].State != "unknown" {
+		t.Fatalf("%+v", u.st)
+	}
+	now := time.Now()
+	if u.due(now.Add(13*24*time.Hour)) || !u.due(now.Add(15*24*time.Hour)) {
+		t.Error("the check is not every 14 days")
+	}
+	running = true
+	u.installAll()
+	if u.waiting == "" || u.st.Items[0].State != "update" {
+		t.Error("updated while a program was running")
+	}
+	if u.install("flrig") == nil {
+		t.Error("updated a running program")
+	}
+	running = false
+	body = "hellO" // same size, wrong content
+	u.installAll()
+	if x := u.st.Items[0]; x.State != "update" || !strings.Contains(x.Problem, "checksum") || x.Tried != "2.0.13" {
+		t.Errorf("%+v", x)
+	}
+	if m, _ := filepath.Glob(filepath.Join(u.dir, "*")); len(m) != 0 {
+		t.Error("kept a bad download", m)
+	}
+	body = "hello"
+	u.installAll()
+	if u.st.Items[0].State != "update" {
+		t.Error("automatic mode tried the same version twice")
+	}
+	if err := u.install("flrig"); err != nil || u.st.Items[0].State != "current" || len(u.st.Notes) == 0 {
+		t.Errorf("%v %+v", err, u.st)
+	}
+	srv.Close()
+	u.st.Checked = time.Time{}
+	u.check()
+	if len(u.st.Errors) == 0 || !u.st.Checked.IsZero() {
+		t.Error("a failed check counted as done")
+	}
+}
+
+func TestUpdateMode(t *testing.T) {
+	s, call := newTest(t)
+	if s.autoUpdates() {
+		t.Error("automatic without being asked")
+	}
+	call("POST", "/api/updates/mode", `{"mode":"auto"}`)
+	call("POST", "/api/settings", `{"callsign":"k0tst"}`)
+	again, _ := openStore(s.store.dir)
+	if !s.autoUpdates() || again.Conf.Settings.Updates != "auto" {
+		t.Error("the choice was lost")
+	}
+}
+
+func TestSpotPlaces(t *testing.T) {
+	asked := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/pota":
+			w.Write([]byte(`[{"activator":"JK2CNV/2","spotter":"JK2CNV","frequency":"7074","mode":"FT8","comments":"QRT","spotTime":"2026-12-25T07:00:00","latitude":35.1,"longitude":137.2},
+				{"activator":"W8LR","spotter":"N6TV-#","frequency":"14285","mode":"SSB","comments":"","spotTime":"2026-12-25T07:00:00","latitude":0,"longitude":0}]`))
+		case "/sota":
+			w.Write([]byte(`[{"activatorCallsign":"N0ABC/P","callsign":"n0abc","summitCode":"W0C/FR-001","frequency":14.062,"mode":"cw","timeStamp":"2026-12-25T07:00:00Z"},
+				{"activatorCallsign":"K1X","callsign":"W1Y","summitCode":"W1/XX-999","frequency":"7.03","mode":"cw","type":"QRT","timeStamp":"2026-12-25T07:00:00Z"}]`))
+		case "/summits/W0C/FR-001":
+			asked++
+			w.Write([]byte(`{"summitCode":"W0C/FR-001","latitude":"38.84","longitude":-105.04}`))
+		default:
+			asked++
+			w.WriteHeader(404)
+		}
+	}))
+	defer srv.Close()
+	defer func(a, b, c string) { potaURL, sotaURL, summits = a, b, c }(potaURL, sotaURL, summits)
+	potaURL, sotaURL, summits = srv.URL+"/pota", srv.URL+"/sota", srv.URL+"/summits/"
+	f := newFeeds(t.TempDir())
+	v, err := f.pota()
+	p := v.([]Spot)
+	if err != nil || !p[0].Self || !p[0].Off || p[0].Lat == nil || p[1].Self || p[1].Off || p[1].Lat != nil {
+		t.Errorf("%+v %v", p, err)
+	}
+	for range 2 {
+		v, err = f.sota()
+	}
+	s := v.([]Spot)
+	if err != nil || !s[0].Self || s[0].Lat == nil || *s[0].Lat != 38.84 || *s[0].Lon != -105.04 || s[1].Lat != nil || !s[1].Off || s[1].Self {
+		t.Errorf("%+v %v", s, err)
+	}
+	if asked != 2 {
+		t.Errorf("summits were looked up %d times, want once each", asked)
+	}
+}
+
+func TestSelfUpdate(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses a shell script as the program")
+	}
+	prog, sum := "#!/bin/sh\necho 99.1.0\n", ""
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/latest.json":
+			json.NewEncoder(w).Encode(manifest{Version: "99.1.0", File: "x.exe.gz", SHA256: sum})
+		case "/x.exe.gz":
+			z := gzip.NewWriter(w)
+			z.Write([]byte(prog))
+			z.Close()
+		}
+	}))
+	defer srv.Close()
+	defer func(o string) { selfBase = o }(selfBase)
+	selfBase = srv.URL + "/"
+	exe := filepath.Join(t.TempDir(), "app.exe")
+	os.WriteFile(exe, []byte("old"), 0o755)
+	s := newSelfUpdater(t.TempDir(), exe, newFeeds(t.TempDir()), nil)
+	hash := func(p string) string { h := sha256.Sum256([]byte(p)); return hex.EncodeToString(h[:]) }
+
+	sum = hash("something else")
+	if s.check() == nil || s.ready != nil || s.pending() {
+		t.Error("accepted a download with the wrong checksum")
+	}
+	good := prog
+	prog = "#!/bin/sh\nexit 1\n"
+	sum = hash(prog)
+	if s.check() == nil || s.pending() {
+		t.Error("accepted a program that does not start")
+	}
+	prog, sum = good, hash(good)
+	if err := s.check(); err != nil || s.ready == nil || !s.pending() {
+		t.Fatal(err)
+	}
+	if err := s.apply(); err != nil {
+		t.Fatal(err)
+	}
+	now, _ := os.ReadFile(exe)
+	old, _ := os.ReadFile(exe + ".old")
+	if string(now) != good || string(old) != "old" || s.pending() {
+		t.Errorf("after the update: %q, %q", now, old)
+	}
+	if s.apply() == nil {
+		t.Error("installed the same update twice")
+	}
+}

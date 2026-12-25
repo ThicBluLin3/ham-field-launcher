@@ -1,0 +1,258 @@
+package main
+
+import (
+	"compress/gzip"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"io"
+	"log"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Where new launcher versions are announced. The file names the newest
+// version and its checksum, and sits beside the program it describes.
+var selfBase = "https://raw.githubusercontent.com/ThicBluLin3/ham-field-launcher/main/"
+
+type manifest struct {
+	Version string `json:"version"`
+	File    string `json:"file"` // gzipped exe, beside the manifest
+	SHA256  string `json:"sha256"`
+	Notes   string `json:"notes"`
+}
+
+type selfUpdater struct {
+	work    sync.Mutex // one download or swap at a time
+	mu      sync.Mutex // guards the fields below
+	dir     string
+	exe     string
+	feeds   *feeds
+	on      func() bool
+	ready   *manifest // downloaded, checked, and waiting for a restart
+	problem string
+	checked time.Time
+}
+
+func newSelfUpdater(dir, exe string, f *feeds, on func() bool) *selfUpdater {
+	return &selfUpdater{dir: filepath.Join(dir, "downloads"), exe: exe, feeds: f, on: on}
+}
+
+func (s *selfUpdater) staged() string { return filepath.Join(s.dir, "launcher-new.exe") }
+func (s *selfUpdater) record() string { return filepath.Join(s.dir, "launcher-new.json") }
+
+func (s *selfUpdater) loop() {
+	time.Sleep(15 * time.Second)
+	for {
+		if s.on() {
+			if err := s.check(); err != nil {
+				log.Printf("launcher update: %v", err)
+			}
+		}
+		time.Sleep(4 * time.Hour)
+	}
+}
+
+func (s *selfUpdater) view() map[string]any {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	v := map[string]any{"version": version, "ready": "", "notes": "", "problem": s.problem, "checked": s.checked}
+	if s.ready != nil {
+		v["ready"], v["notes"] = s.ready.Version, s.ready.Notes
+	}
+	return v
+}
+
+// check looks for a newer launcher and downloads it, ready for a restart.
+func (s *selfUpdater) check() error {
+	s.work.Lock()
+	defer s.work.Unlock()
+	err := s.fetch()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.problem = ""
+	if err != nil {
+		s.problem = plainError(err)
+		return err
+	}
+	s.checked = time.Now()
+	return nil
+}
+
+func (s *selfUpdater) fetch() error {
+	var m manifest
+	if err := s.feeds.fetchJSON(selfBase+"latest.json", &m); err != nil {
+		return err
+	}
+	if !plainVersion.MatchString(m.Version) || !newer(m.Version, version) || s.view()["ready"] == m.Version {
+		return nil
+	}
+	if m.File != filepath.Base(m.File) || strings.ContainsAny(m.File, `/\:?#`) || len(m.SHA256) != 64 {
+		return errors.New("the update notice was not in the expected form")
+	}
+	if err := os.MkdirAll(s.dir, 0o755); err != nil {
+		return err
+	}
+	s.setReady(nil)
+	os.Remove(s.record())
+	ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "GET", selfBase+m.File, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("User-Agent", "HamFieldLauncher/"+version)
+	r, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer r.Body.Close()
+	if r.StatusCode != 200 {
+		return statusError{req.URL.Host, r.StatusCode}
+	}
+	z, err := gzip.NewReader(r.Body)
+	if err != nil {
+		return err
+	}
+	f, err := os.Create(s.staged())
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(f, io.LimitReader(z, 200<<20))
+	if err2 := f.Close(); err == nil {
+		err = err2
+	}
+	if err == nil {
+		err = s.verify(m)
+	}
+	if err == nil {
+		err = saveJSON(s.record(), m)
+	}
+	if err != nil {
+		os.Remove(s.staged())
+		return err
+	}
+	log.Printf("launcher %s is ready to install", m.Version)
+	s.setReady(&m)
+	return nil
+}
+
+func (s *selfUpdater) setReady(m *manifest) {
+	s.mu.Lock()
+	s.ready = m
+	s.mu.Unlock()
+}
+
+// verify checks the download against the announced checksum, then has it say
+// its own version, so a broken or blocked file never replaces a working one.
+func (s *selfUpdater) verify(m manifest) error {
+	f, err := os.Open(s.staged())
+	if err != nil {
+		return err
+	}
+	h := sha256.New()
+	_, err = io.Copy(h, f)
+	f.Close()
+	if err != nil {
+		return err
+	}
+	if !strings.EqualFold(hex.EncodeToString(h.Sum(nil)), m.SHA256) {
+		return errors.New("the download did not match its checksum, so it was thrown away")
+	}
+	os.Chmod(s.staged(), 0o755)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, s.staged(), "--version").Output()
+	if err != nil || strings.TrimSpace(string(out)) != m.Version {
+		return errors.New("the new version did not start on this PC, so the current one was kept")
+	}
+	return nil
+}
+
+// apply puts the downloaded version in this program's place. Windows lets a
+// running program be renamed, though not overwritten.
+func (s *selfUpdater) apply() error {
+	s.work.Lock()
+	defer s.work.Unlock()
+	var m manifest
+	if b, err := os.ReadFile(s.record()); err != nil || len(b) == 0 {
+		return errors.New("there is no new version to install")
+	}
+	if err := loadJSON(s.record(), &m); err != nil {
+		return err
+	}
+	defer func() {
+		os.Remove(s.record())
+		os.Remove(s.record() + ".bak")
+		os.Remove(s.staged())
+		s.setReady(nil)
+	}()
+	if !newer(m.Version, version) {
+		return errors.New("there is no new version to install")
+	}
+	if err := s.verify(m); err != nil {
+		return err
+	}
+	// Copy first: the data folder can be on another drive.
+	next, old := s.exe+".new", s.exe+".old"
+	if err := copyFile(s.staged(), next); err != nil {
+		os.Remove(next)
+		return errors.New("the launcher's folder cannot be written to. Move the launcher to a folder of your own, such as Documents")
+	}
+	os.Remove(old)
+	if err := os.Rename(s.exe, old); err != nil {
+		os.Remove(next)
+		return err
+	}
+	if err := os.Rename(next, s.exe); err != nil {
+		os.Rename(old, s.exe)
+		return err
+	}
+	log.Printf("launcher %s is in place", m.Version)
+	return nil
+}
+
+func (s *selfUpdater) pending() bool {
+	var m manifest
+	if _, err := os.Stat(s.record()); err != nil || loadJSON(s.record(), &m) != nil {
+		return false
+	}
+	return newer(m.Version, version)
+}
+
+func copyFile(from, to string) error {
+	in, err := os.Open(from)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(to, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(out, in)
+	if err == nil {
+		err = out.Sync()
+	}
+	if err2 := out.Close(); err == nil {
+		err = err2
+	}
+	return err
+}
+
+// startAgain runs the program file afresh. resume hands over the address and
+// secret of the open window, so that window carries on with the new version.
+func startAgain(exe, resume string) error {
+	c := exec.Command(exe)
+	c.Env = os.Environ()
+	if resume != "" {
+		c.Env = append(c.Env, "HFL_RESUME="+resume)
+	}
+	return c.Start()
+}

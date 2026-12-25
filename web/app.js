@@ -1,0 +1,522 @@
+import { gridToLatLon, latLonToGrid, path, sun, isDay, bandOf, bandNames, reportRow } from "./calc.js";
+import { SpotMap } from "./map.js";
+import { frequencies, phone, weatherRadio, timeStations, bandGuide } from "./reference.js";
+
+const $ = (s, el = document) => el.querySelector(s);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const page = $("#page"), dlg = $("#dlg");
+const KITS = ["RACES", "POTA", "SOTA"];
+const MODES = ["SSB", "CW", "FT8", "FT4", "FM", "AM", "JS8", "PSK31", "RTTY", "OLIVIA", "C4FM", "DMR", "DSTAR"];
+let S, programs = [], tab = "launch", spotKind = "both", spotBand = "", spotMode = "", spotWho = "", editQSO = null, editNet = null, prefill = null;
+const feed = {};
+
+async function api(url, body) {
+  let r;
+  try {
+    r = await fetch("/api/" + url, body === undefined ? {} : { method: "POST", headers: { "X-HFL": "1", "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  } catch { throw new Error("The launcher has stopped. Close this window and start it again."); }
+  const text = await r.text();
+  let v; try { v = JSON.parse(text); } catch { throw new Error(text || "Something went wrong."); }
+  if (!r.ok) throw new Error(v.error || "Something went wrong.");
+  return v;
+}
+let toastTimer;
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.className = "on"; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.className = "", 5000); }
+const run = f => async e => { try { await f(e); } catch (x) { toast(x.message[0].toUpperCase() + x.message.slice(1)); } };
+const on = (sel, ev, f, el = page) => el.querySelectorAll(sel).forEach(n => n.addEventListener(ev, run(f)));
+
+const two = n => String(n).padStart(2, "0");
+const hm = d => two(d.getHours()) + ":" + two(d.getMinutes());
+const uhm = d => two(d.getUTCHours()) + ":" + two(d.getUTCMinutes());
+const uday = d => d.toISOString().slice(0, 10);
+function age(t) {
+  const m = Math.round((Date.now() - new Date(t)) / 60000);
+  return m < 1 ? "just now" : m < 60 ? m + " min ago" : m < 2880 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " days ago";
+}
+const here = () => S.settings.lat == null ? null : { lat: S.settings.lat, lon: S.settings.lon };
+
+// ---- clock, ID timer ----------------------------------------------------
+let idStart = 0, beeped = 0;
+function tick() {
+  const d = new Date();
+  $("#utc").textContent = two(d.getUTCHours()) + ":" + two(d.getUTCMinutes()) + ":" + two(d.getUTCSeconds());
+  $("#utcdate").textContent = uday(d);
+  $("#local").textContent = d.toLocaleTimeString();
+  $("#localdate").textContent = d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) + " local";
+  const b = $("#idtimer"); $("#idstop").hidden = !idStart;
+  if (!idStart) { b.textContent = "Start ID timer"; b.className = "chip"; document.title = "Ham Field Launcher"; }
+  else {
+    const left = 600 - Math.floor((performance.now() - idStart) / 1000);
+    const t = Math.floor(Math.max(left, 0) / 60) + ":" + two(Math.max(left, 0) % 60);
+    b.textContent = left <= 0 ? "ID NOW, then click" : left <= 60 ? `ID in ${t}, then click` : `ID in ${t}`;
+    b.className = "chip" + (left <= 0 ? " due" : left <= 60 ? " warn" : "");
+    document.title = left <= 60 ? "ID NOW - Ham Field Launcher" : "Ham Field Launcher";
+    const stage = left <= 0 ? 2 : left <= 60 ? 1 : 0;
+    if (stage > beeped) { beeped = stage; if (S.settings.sound) beep(); }
+  }
+  setTimeout(tick, 1000 - Date.now() % 1000 + 5);
+}
+function beep() {
+  const a = new AudioContext();
+  for (const t of [0, .25, .5]) { const o = a.createOscillator(), g = a.createGain(); o.frequency.value = 800; g.gain.value = .2; o.connect(g).connect(a.destination); o.start(t); o.stop(t + .15); }
+  setTimeout(() => a.close(), 1500);
+}
+$("#idtimer").onclick = () => { idStart = performance.now(); beeped = 0; };
+$("#idstop").onclick = () => { idStart = 0; };
+async function checkClock() {
+  const c = $("#clock");
+  try {
+    const { slowBySeconds: s } = await api("clock");
+    const off = Math.abs(s);
+    c.className = "chip" + (off > 1 ? " warn" : "");
+    c.textContent = off < .1 ? "Clock is exact" : `Clock is ${off < 100 ? off.toFixed(1) : Math.round(off)} s ${s > 0 ? "slow" : "fast"}`;
+    c.title = off > 1 ? "FT8 and FT4 need the clock within about 1 second. In Windows: Settings > Time & language > Date & time > Sync now." : "Checked against a time server. Click to check again.";
+  } catch { c.className = "chip"; c.textContent = "Clock not checked"; c.title = "No time server could be reached. Compare the UTC clock with WWV or a GPS receiver. Click to try again."; }
+}
+$("#clock").onclick = checkClock;
+
+// ---- feeds --------------------------------------------------------------
+async function load(name, url = name) {
+  try { feed[name] = await api(url); } catch (e) { feed[name] = { ...feed[name], error: e.message }; }
+  if (name === "weather") alertBar();
+  return feed[name];
+}
+function staleNote(f, what) {
+  if (!f) return `<p class="dim">Loading ${what}</p>`;
+  if (!f.error) return "";
+  if (!f.data) return `<div class="stale">No ${what} yet: ${esc(f.error)}.</div>`;
+  return `<div class="stale"><b>Saved ${what} from ${age(f.fetched)}.</b> It could not be updated: ${esc(f.error)}.</div>`;
+}
+const liveAlerts = () => (feed.weather?.data?.alerts || []).filter(a => !(a.ends || a.expires) || new Date(a.ends || a.expires) > Date.now());
+function alertBar() {
+  const el = $("#alerts"), old = feed.weather?.error ? ` (saved ${age(feed.weather.fetched)})` : "";
+  el.innerHTML = liveAlerts().slice(0, 3).map(a => `<button class="${/Extreme|Severe/.test(a.severity) ? "severe" : ""}">${esc(a.event)}${a.ends || a.expires ? " until " + esc(when(a.ends || a.expires)) : ""}${old}</button>`).join("");
+  el.querySelectorAll("button").forEach(b => b.onclick = () => go("weather"));
+}
+const when = t => { const d = new Date(t); return (d.toDateString() === new Date().toDateString() ? "" : d.toLocaleDateString(undefined, { weekday: "short" }) + " ") + hm(d); };
+const nowHour = () => (feed.weather?.data?.hourly || []).filter(h => new Date(h.endTime) > Date.now());
+function thunder() {
+  const h = nowHour().find(h => /thunder/i.test(h.shortForecast) && new Date(h.startTime) - Date.now() < 12 * 36e5);
+  return h ? `<p><b class="Poor">Thunderstorms possible from ${when(h.startTime)}.</b> Take antennas down before they arrive.</p>` : "";
+}
+
+// ---- pages --------------------------------------------------------------
+const pages = {
+  launch: ["Launch", launchPage], pc: ["This PC", pcPage], updates: ["Updates", updatesPage], weather: ["Weather", weatherPage], bands: ["Bands", bandsPage], spots: ["Spots", spotsPage],
+  contacts: ["Contacts", contactsPage], net: ["Net log", netPage], lists: ["Checklists", listsPage], ref: ["Frequencies", refPage], tools: ["Grid tools", toolsPage], setup: ["Setup", setupPage],
+};
+$("nav").innerHTML = Object.entries(pages).map(([k, [n]]) => `<button data-t="${k}">${n}</button>`).join("");
+on("button", "click", e => go(e.target.dataset.t), $("nav"));
+function go(t) {
+  if (t !== tab) { editNet = null; editQSO = null; }
+  tab = t;
+  document.querySelectorAll("nav button").forEach(b => b.dataset.t === t ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+  page.scrollTop = 0; pages[t][1]();
+}
+const redraw = t => { if (tab === t) pages[t][1](); };
+
+function sideBar() {
+  const w = nowHour()[0], b = feed.bands?.data, h = here(), day = h ? isDay(new Date(), h.lat, h.lon) : null;
+  let s = `<div class="panel"><h2>Weather</h2>`;
+  if (!h) s += `<p>Set your grid square to see the forecast.</p><button class="btn" data-go="setup">Set location</button>`;
+  else if (w) s += `<div class="stats"><div><b>${w.temperature}°${esc(w.temperatureUnit)}</b><span>${esc(w.shortForecast)}</span></div><div><b>${esc(w.windSpeed)}</b><span>wind ${esc(w.windDirection)}</span></div></div>${thunder()}<p class="small dim">Forecast for this hour, loaded ${age(feed.weather.fetched)}</p>`;
+  else s += feed.weather?.error ? `<p>${esc(feed.weather.error[0].toUpperCase() + feed.weather.error.slice(1))}.</p>` : feed.weather ? `<p>The saved forecast has run out.</p>` : `<p class="dim">Loading</p>`;
+  s += `</div><div class="panel"><h2>Bands ${day == null ? "" : day ? "now, daytime" : "now, night"}</h2>`;
+  if (b) {
+    const rows = b.hf.filter(x => x.when === (day === false ? "night" : "day"));
+    s += `<table>${rows.map(r => `<tr><td>${esc(r.name)}</td><td class="${esc(r.state)}">${esc(r.state)}</td></tr>`).join("")}</table><p class="small dim" style="margin-top:8px">SFI ${esc(b.flux)}, K ${esc(b.k)}. From hamqsl.com, loaded ${age(feed.bands.fetched)}</p>`;
+  } else s += feed.bands?.error ? `<p>No report: ${esc(feed.bands.error)}.</p><button class="btn" data-go="bands">Offline band guide</button>` : `<p class="dim">Loading</p>`;
+  s += `</div>`;
+  if (h) { const x = sun(new Date(), h.lat, h.lon); if (x.up) s += `<div class="panel"><h2>Sun</h2><table><tr><td>Sunrise</td><td class="n">${hm(x.up)} (${uhm(x.up)} UTC)</td></tr><tr><td>Sunset</td><td class="n">${hm(x.down)} (${uhm(x.down)} UTC)</td></tr></table></div>`; }
+  return s;
+}
+
+function launchPage() {
+  const shown = programs.filter(p => !p.hidden), have = shown.filter(p => p.found), miss = shown.filter(p => !p.found), hidden = programs.filter(p => p.hidden);
+  const groups = [...new Set(have.map(p => p.group))];
+  const kit = k => { const m = have.filter(p => p.kits.includes(k)); return `<button class="kit" data-kit="${k}"><b>Start ${k} kit</b><span>${m.length ? esc(m.map(p => p.name.replace("World Radio League", "WRL")).join(", ")) : "No programs found yet"}</span></button>`; };
+  page.innerHTML = `<div class="split"><div>
+  <div class="kits">${KITS.map(kit).join("")}</div><p class="small dim">Programs that are already open are left alone. To change a kit, use Edit on a program.</p>
+  ${groups.map(g => `<h2>${esc(g)}</h2><div class="progs">${have.filter(p => p.group === g).map(p => `<div class="prog"><button data-run="${esc(p.id)}"><b>${esc(p.name)}</b><span>${esc(p.desc || p.path)}</span>${p.running ? "<em>Running</em>" : ""}</button><button class="more" data-edit="${esc(p.id)}" aria-label="Edit ${esc(p.name)}">Edit</button></div>`).join("")}</div>`).join("")}
+  ${have.length ? "" : `<div class="panel"><h2>No ham programs were found on this PC</h2><p>Install one from the list below, or point the launcher at a program you already have.</p></div>`}
+  <p style="margin-top:16px"><button class="btn" id="add">Add a program</button> <button class="btn" id="scan">Search this PC again</button> <button class="btn" data-go="pc">See everything installed</button></p>
+  ${miss.length ? `<details ${have.length ? "" : "open"}><summary>Not found on this PC (${miss.length})</summary><div class="scroll"><table>${miss.map(p => `<tr><td><b>${esc(p.name)}</b><br><span class="small dim">${esc(p.desc)}${p.chosen ? " The file you chose is no longer there." : ""}</span></td><td class="n" style="text-align:right">${p.url ? `<button class="link" data-url="${esc(p.url)}">Get it</button>` : ""}<button class="link" data-edit="${esc(p.id)}">I have it</button></td></tr>`).join("")}</table></div></details>` : ""}
+  ${hidden.length ? `<details><summary>Hidden (${hidden.length})</summary>${hidden.map(p => `<button class="link" data-edit="${esc(p.id)}">${esc(p.name)}</button>`).join("")}</details>` : ""}
+  </div><aside>${sideBar()}</aside></div>`;
+  on("[data-go]", "click", e => go(e.target.dataset.go));
+  on("[data-url]", "click", e => api("open", { url: e.target.dataset.url }));
+  on("[data-edit]", "click", e => editProgram(programs.find(p => p.id === e.target.dataset.edit)));
+  on("#add", "click", () => editProgram(null));
+  on("#scan", "click", e => rescan(e.target));
+  on("[data-run]", "click", e => launch({ id: e.currentTarget.dataset.run }));
+  on("[data-kit]", "click", e => launch({ kit: e.currentTarget.dataset.kit }, e.currentTarget));
+}
+async function launch(what, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const r = await api("launch", what), part = (l, t) => l.length ? t + " " + l.join(", ") + ". " : "";
+    toast(r.started.length + r.already.length + r.missing.length + r.failed.length === 0 ? "This kit has no programs. Use Edit on a program to add it." :
+      part(r.started, "Started") + part(r.already, "Already open:") + part(r.missing, "Not found:") + part(r.failed, "Could not start"));
+  } finally { if (btn) btn.disabled = false; }
+  setTimeout(loadPrograms, 2500);
+}
+// ---- updates ----
+let up = null, upTimer, self = null;
+async function loadSelf() {
+  try { const v = await api("self"), was = self; self = v; if (JSON.stringify(v) !== JSON.stringify(was)) { selfBar(); redraw("updates"); } } catch { }
+  setTimeout(loadSelf, 60000);
+}
+function selfBar() {
+  const b = $("#newver"); b.hidden = !self?.ready; if (self?.ready) b.textContent = `Version ${self.ready} is ready. Restart now`;
+}
+async function restartSelf() {
+  await api("self/restart", {}); toast("Restarting with the new version.");
+  for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 500)); try { const v = await api("state"); if (v.version !== S.version) return location.reload(); } catch { } }
+  throw new Error("The launcher did not come back. Close this window and start it again.");
+}
+$("#newver").onclick = run(async () => {
+  if (tab === "contacts" && $("#qso")?.call.value || tab === "net" && ($("#ent")?.from.value || $("#ent")?.text.value)) throw new Error("Finish or clear the entry you are typing first.");
+  await restartSelf();
+});
+async function loadUpdates() {
+  clearTimeout(upTimer);
+  try { showUpdates(await api("updates")); } catch { }
+  upTimer = setTimeout(loadUpdates, up?.busy ? 3000 : 60000);
+}
+function showUpdates(v) {
+  const same = JSON.stringify(v) === JSON.stringify(up), wasBusy = up?.busy; up = v;
+  const n = up.items.filter(i => i.ham && i.state === "update").length, b = $("nav [data-t=updates]");
+  b.innerHTML = "Updates" + (n ? ` <span class="badge">${n}</span>` : "");
+  if (!same) { redraw("updates"); if (wasBusy && !up.busy) setTimeout(loadPrograms, 3000); }
+}
+function updatesPage() {
+  const auto = S.settings.updates === "auto", day = t => new Date(t).toLocaleDateString(undefined, { month: "long", day: "numeric" });
+  const never = !up || new Date(up.checked).getFullYear() < 2000, busy = !!up?.busy, items = up?.items || [], ham = items.filter(i => i.ham), other = items.filter(i => !i.ham);
+  const news = ham.filter(i => i.state === "update"), ok = ham.filter(i => i.state === "current"), hand = ham.filter(i => i.state === "unknown");
+  const act = i => i.can ? `<button class="btn" data-up="${esc(i.id)}" ${busy ? "disabled" : ""}>Update</button>` : i.page ? `<button class="link" data-url="${esc(i.page)}">Open its page</button>` : `<span class="small dim">Update it from its own menu</span>`;
+  const row = i => `<tr><td><b>${esc(i.name)}</b>${i.problem ? `<br><span class="small Poor">Not updated: ${esc(i.problem)}</span>` : ""}</td><td class="n">${esc(i.installed || "Not known")}</td><td class="n">${esc(i.latest || "")}</td><td class="n" style="text-align:right">${act(i)}</td></tr>`;
+  const table = l => `<div class="scroll"><table><tr><th>Program</th><th>Installed</th><th>Latest</th><th></th></tr>${l.map(row).join("")}</table></div>`;
+  page.innerHTML = `<div class="row mid"><h1 class="grow">Program updates</h1><button class="btn" id="check" ${busy ? "disabled" : ""}>Check now</button></div>
+  <p>${busy ? `<b>${esc(up.busy)}.</b> You can keep using the launcher.` : never ? "The first check has not finished yet." : `Last checked ${day(up.checked)}. The next check is ${new Date(up.next) < Date.now() ? "due now" : "on " + day(up.next)}, or when you next open the launcher after that.`}</p>
+  <div class="panel"><h2>When an update is found</h2>
+  <label class="check" style="padding:4px 0"><input type="radio" name="mode" value="manual" ${auto ? "" : "checked"}><span><b>Manual.</b> Show it here, and wait for me to press Update.</span></label>
+  <label class="check" style="padding:4px 0"><input type="radio" name="mode" value="auto" ${auto ? "checked" : ""}><span><b>Automatic.</b> Install it for my ham radio programs, when the PC is plugged in and those programs are closed.</span></label>
+  <p class="small dim" style="margin-top:6px">Either way, installing accepts the publisher's license terms, and Windows may ask for permission.</p>${auto && up?.waiting ? `<p><b>${esc(up.waiting)}</b></p>` : ""}</div>
+  <div class="panel"><h2>This launcher</h2><p>Version ${esc(S.version)}. ${self?.ready ? `Version ${esc(self.ready)} is downloaded and takes over when you restart or next close the launcher.${self.notes ? " " + esc(self.notes) : ""}` : self?.problem ? `New versions could not be checked: ${esc(self.problem)}.` : self && new Date(self.checked).getFullYear() > 2000 ? `This is the newest version, checked ${age(self.checked)}.` : ""}</p>
+  <label class="check"><input type="checkbox" id="keepnew" ${S.settings.keepOld ? "" : "checked"}>Download new versions of the launcher by itself</label><div class="row" style="margin-top:10px">${self?.ready ? `<button class="btn main" id="selfgo">Restart now</button>` : `<button class="btn" id="selfcheck">Check for a new launcher</button>`}</div></div>
+  ${up?.errors.length ? `<div class="stale"><b>Some checks did not finish, and will be tried again.</b><br>${up.errors.map(esc).join("<br>")}</div>` : ""}
+  ${news.length ? `<h2>Updates for your ham programs</h2>${table(news)}` : never ? "" : `<p>No updates were found for the ham programs that can be checked.</p>`}
+  ${hand.length ? `<h2>Check these yourself</h2><p>The launcher cannot compare versions for these. Some update themselves when you open them.</p>${table(hand)}` : ""}
+  ${ok.length ? `<details><summary>Up to date (${ok.length})</summary>${table(ok.map(i => ({ ...i, page: "", can: false }))).replaceAll("Update it from its own menu", "Up to date")}</details>` : ""}
+  ${other.length ? `<details><summary>Other software on this PC (${other.length})</summary><p>Automatic updates leave these alone.</p>${table(other)}</details>` : ""}
+  ${up?.notes.length ? `<h2>History</h2><table>${up.notes.map(n => `<tr><td class="n" style="width:130px">${day(n.time)}, ${hm(new Date(n.time))}</td><td>${esc(n.text)}</td></tr>`).join("")}</table>` : ""}`;
+  on("#check", "click", async e => { e.target.disabled = true; setTimeout(loadUpdates, 400); showUpdates(await api("updates/check", {})); const n = up.items.filter(i => i.ham && i.state === "update").length; toast(up.errors.length ? "Some checks did not finish." : n ? `${n} update${n === 1 ? "" : "s"} found.` : "No updates found."); redraw("updates"); });
+  on("#selfgo", "click", restartSelf);
+  on("#selfcheck", "click", async e => { e.target.disabled = true; e.target.textContent = "Checking"; self = await api("self/check", {}); selfBar(); updatesPage(); });
+  on("#keepnew", "change", async e => { S.settings = await api("self/keep", { on: e.target.checked }); });
+  on("[name=mode]", "change", async e => { S.settings = await api("updates/mode", { mode: e.target.value }); toast(e.target.value === "auto" ? "Updates will install by themselves." : "Updates will wait for you."); setTimeout(loadUpdates, 500); updatesPage(); });
+  on("[data-url]", "click", e => api("open", { url: e.target.dataset.url }));
+  on("[data-up]", "click", async e => { const id = e.target.dataset.up; page.querySelectorAll("[data-up],#check").forEach(b => b.disabled = true); setTimeout(loadUpdates, 400); try { showUpdates(await api("updates/install", { id })); toast(up.notes[0]?.text || "Updated."); } finally { await loadUpdates(); redraw("updates"); } });
+}
+
+// ---- everything on this PC ----
+let pc = null, pcFind = "";
+async function rescan(btn) {
+  btn.disabled = true; btn.textContent = "Searching this PC";
+  const before = programs.filter(p => p.found).length;
+  try { await api("scan", {}); await loadPrograms(); pc = await api("apps"); } finally { btn.disabled = false; btn.textContent = "Search this PC again"; }
+  const n = programs.filter(p => p.found).length;
+  toast(`${n} ham radio program${n === 1 ? "" : "s"} found${n > before ? `, ${n - before} new` : ""}.`); redraw("pc");
+}
+const loadPC = async () => { pc = await api("apps"); if (tab === "pc") pcList(); if (!pc.done) setTimeout(() => tab === "pc" && loadPC().catch(() => { }), 3000); };
+function pcPage() {
+  page.innerHTML = `<h1>Everything on this PC</h1><p>Open any installed program from here, or add it to the Launch page to use it in a kit.</p>
+  <div class="row" style="margin-bottom:12px"><label style="flex:1;max-width:380px">Find a program<input id="q" value="${esc(pcFind)}" autocomplete="off" spellcheck="false"></label><button class="btn" id="scan">Search this PC again</button></div><div id="list"></div>`;
+  $("#q").oninput = e => { pcFind = e.target.value; pcList(); };
+  on("#scan", "click", e => rescan(e.target)); $("#q").focus(); pcList(); loadPC().catch(e => toast(e.message));
+}
+function pcList() {
+  const el = $("#list"); if (!el) return;
+  if (!pc) { el.innerHTML = `<p class="dim">Loading</p>`; return; }
+  const words = pcFind.toLowerCase().split(/\s+/).filter(Boolean), l = pc.apps.filter(a => words.every(w => a.name.toLowerCase().includes(w))), on1 = new Set(programs.map(p => p.path));
+  el.innerHTML = `<p class="small dim">${l.length} program${l.length === 1 ? "" : "s"}${pc.done ? "" : ". Still searching the drives"}</p>` + (l.length ? `<div class="scroll"><table>${l.map((a, i) => `<tr><td><b>${esc(a.name)}</b><br><span class="small dim">${esc(a.source)}</span></td><td class="n" style="text-align:right"><button class="btn" data-open="${i}">Open</button> ${on1.has(a.path) ? `<span class="small dim">On Launch page</span>` : `<button class="btn" data-keep="${i}">Add to Launch</button>`}</td></tr>`).join("")}</table></div>` : `<p>Nothing by that name was found. If it runs from its own folder, use Add a program on the Launch page and choose its file.</p>`);
+  on("[data-open]", "click", e => launch({ path: l[e.target.dataset.open].path }), el);
+  on("[data-keep]", "click", e => { const a = l[e.target.dataset.keep]; editProgram(null, a); }, el);
+}
+
+async function loadPrograms() {
+  try { const p = await api("programs"); const same = JSON.stringify(p) === JSON.stringify(programs); programs = p; if (!same) redraw("launch"); } catch { }
+}
+
+function ask(html, onOK) {
+  dlg.innerHTML = `<form method="dialog">${html}</form>`;
+  const f = $("form", dlg);
+  f.onsubmit = run(async e => { e.preventDefault(); if (await onOK(new FormData(f)) !== false) dlg.close(); });
+  on("[data-close]", "click", () => dlg.close(), dlg);
+  dlg.showModal(); return f;
+}
+const sure = (title, text, verb, f) => ask(`<h2>${title}</h2><p>${text}</p><div class="row end"><button type="button" class="btn" data-close autofocus>Cancel</button><button class="btn main">${verb}</button></div>`, f);
+
+function editProgram(p, from) {
+  const custom = !p || p.custom; p ||= { name: from?.name || "", path: from?.path || "", args: "", dir: "", kits: [] };
+  const f = ask(`<h2>${p.id ? esc(p.name) : "Add a program"}</h2>
+  ${custom ? `<div id="pick"><label>Choose from the programs on this PC<select id="short"><option value="">Loading</option></select></label></div><label>Name<input name="name" value="${esc(p.name)}" required></label>` : ""}
+  <label>Program file<input name="path" value="${esc(p.chosen || custom ? p.path : "")}" placeholder="${custom ? "" : esc(p.path || "Not found. Choose the file.")}" ${custom ? "required" : ""}></label>
+  <div class="row"><button type="button" class="btn" id="browse">Choose file</button>${custom ? "" : `<span class="small dim">Leave empty to let the launcher find it.</span>`}</div>
+  <details ${p.args || p.dir ? "open" : ""}><summary>Options and start folder</summary><label>Options added after the program name<input name="args" value="${esc(p.args)}"></label><label>Start in folder<input name="dir" value="${esc(p.dir)}" placeholder="The program's own folder"></label></details>
+  <div class="row mid"><span>Start with</span>${KITS.map(k => `<label class="check"><input type="checkbox" name="kits" value="${k}" ${p.kits.includes(k) ? "checked" : ""}>${k} kit</label>`).join("")}</div>
+  ${p.id ? `<label class="check"><input type="checkbox" name="hidden" ${p.hidden ? "checked" : ""}>Hide this program</label>` : ""}
+  <div class="row end">${p.custom ? `<button type="button" class="btn bad" id="del">Remove from launcher</button>` : ""}<button type="button" class="btn" data-close>Cancel</button><button class="btn main">Save</button></div>`,
+    async d => {
+      programs = await api("program", { id: p.id || "", name: custom ? d.get("name") : "", path: d.get("path"), args: d.get("args"), dir: d.get("dir"), kits: d.getAll("kits"), hidden: d.has("hidden"), custom });
+      redraw("launch"); if (tab === "pc") pcList();
+    });
+  on("#browse", "click", async () => { const v = await api("browse", {}); if (v) { f.path.value = v; if (custom && !f.elements.name.value) f.elements.name.value = v.split("\\").pop().replace(/\.\w+$/, ""); } }, dlg);
+  on("#del", "click", async () => { programs = await api("program/delete", { id: p.id }); dlg.close(); redraw("launch"); }, dlg);
+  if (custom) api("apps").then(({ apps: l }) => {
+    const s = $("#short", dlg); if (!s) return;
+    s.innerHTML = `<option value="">${l.length ? "Pick one, or choose a file below" : "None found"}</option>` + l.map((x, i) => `<option value="${i}">${esc(x.name)}</option>`).join("");
+    s.onchange = () => { const x = l[s.value]; if (x) { f.elements.name.value = x.name; f.path.value = x.path; } };
+  }).catch(() => { });
+}
+
+function weatherPage() {
+  const f = feed.weather, w = f?.data;
+  if (!here()) { page.innerHTML = `<h1>Weather</h1><p>Set your grid square or location and the National Weather Service forecast will show here.</p><button class="btn main" id="set">Set location</button>`; return on("#set", "click", () => go("setup")); }
+  let s = `<div class="row mid"><h1 class="grow">Weather${w?.place ? " near " + esc(w.place) : ""}</h1><button class="btn" id="re">Update</button></div>${staleNote(f, "forecast")}`;
+  if (w) {
+    const al = liveAlerts(), h = nowHour();
+    s += al.length ? al.map(a => `<div class="panel"><h2 class="Poor">${esc(a.event)}</h2><p>${esc(a.headline)}</p><details><summary>Full text</summary><pre>${esc(a.description)}</pre><pre>${esc(a.instruction)}</pre></details></div>`).join("")
+      : `<p>${f.error ? "The saved copy has no active alerts, but new ones may have been issued. Listen to NOAA Weather Radio (see Frequencies)." : "No active watches, warnings or advisories."}</p>`;
+    s += thunder();
+    if (h.length) s += `<h2>Next hours</h2><div class="scroll"><table><tr><th>Local</th><th>UTC</th><th>Temp</th><th>Wind</th><th>Rain</th><th>Sky</th></tr>${h.slice(0, 18).map(x => `<tr><td class="n">${when(x.startTime)}</td><td class="n">${uhm(new Date(x.startTime))}</td><td class="n">${x.temperature}°${esc(x.temperatureUnit)}</td><td class="n">${esc(x.windDirection)} ${esc(x.windSpeed)}</td><td class="n">${x.probabilityOfPrecipitation?.value ?? 0}%</td><td>${esc(x.shortForecast)}</td></tr>`).join("")}</table></div>`;
+    s += `<h2>Coming days</h2><div class="days">${w.daily.filter(d => new Date(d.endTime) > Date.now()).map(d => `<div class="panel"><b>${esc(d.name)}, ${d.temperature}°${esc(d.temperatureUnit)}</b><p class="small">${esc(d.detailedForecast)}</p></div>`).join("")}</div>`;
+    s += `<p class="small dim" style="margin-top:12px">National Weather Service ${esc(w.office)}, loaded ${age(f.fetched)}. The forecast is kept on this PC for when you are offline.</p>`;
+  }
+  page.innerHTML = s;
+  on("#re", "click", async () => { await load("weather"); redraw("weather"); });
+}
+
+function bandsPage() {
+  const f = feed.bands, b = f?.data, sp = feed.space, x = sp?.data, h = here(), day = h ? isDay(new Date(), h.lat, h.lon) : null;
+  const names = b ? [...new Set(b.hf.map(r => r.name))] : [], st = (n, w) => b.hf.find(r => r.name === n && r.when === w)?.state || "";
+  const cell = v => `<td class="${esc(v)}">${esc(v)}</td>`;
+  const lvl = (v, l) => `<div><b class="${v > 2 ? "Poor" : v > 0 ? "Fair" : ""}">${l}${esc(v)}</b>`;
+  page.innerHTML = `<div class="row mid"><h1 class="grow">Band conditions</h1><button class="btn" id="re">Update</button></div>
+  ${staleNote(f, "band report")}
+  ${b ? `<div class="scroll"><table><tr><th>Band</th><th>Day${day === true ? " (now)" : ""}</th><th>Night${day === false ? " (now)" : ""}</th></tr>${names.map(n => `<tr><td><b>${esc(n)}</b></td>${cell(st(n, "day"))}${cell(st(n, "night"))}</tr>`).join("")}</table></div>
+  <div class="panel stats"><div><b>${esc(b.flux)}</b><span>Solar flux</span></div><div><b>${esc(b.spots)}</b><span>Sunspots</span></div><div><b>${esc(b.a)}</b><span>A index</span></div><div><b>${esc(b.k)}</b><span>K index</span></div><div><b>${esc(b.xray)}</b><span>X-ray</span></div><div><b>${esc(b.noise)}</b><span>Noise</span></div><div><b>${esc(b.field)}</b><span>Geomagnetic field</span></div></div>
+  <p class="small dim">Solar data and band estimates by N0NBH, hamqsl.com, issued ${esc(b.updated)}. Loaded ${age(f.fetched)}.</p>` : ""}
+  <h2>Space weather now</h2>${staleNote(sp, "space weather")}
+  ${x ? `<div class="panel stats">${lvl(x.r, "R")}<span>Radio blackout</span></div>${lvl(x.s, "S")}<span>Radiation storm</span></div>${lvl(x.g, "G")}<span>Geomagnetic storm</span></div><div><b>${esc(x.kp)}</b><span>Planetary K</span></div></div><p class="small dim">NOAA scales run from 0 (quiet) to 5 (extreme). R1 or higher can shut down daytime HF. Loaded ${age(sp.fetched)}.</p>` : ""}
+  <h2>What usually works, with no internet needed</h2>
+  <div class="scroll"><table><tr><th>Band</th><th>Day</th><th>Night</th></tr>${bandGuide.map(r => `<tr>${r.map((c, i) => `<td>${i ? esc(c) : `<b>${esc(c)}</b>`}</td>`).join("")}</tr>`).join("")}</table></div>`;
+  on("#re", "click", async () => { await Promise.all([load("bands"), load("space")]); redraw("bands"); });
+}
+
+const mapView = {}, mapShow = { night: true, grid: false };
+let map = null, picked = null, spotList = [];
+function spotsPage() {
+  const h = here(), opt = (l, v, all) => `<option value="">${all}</option>` + l.map(x => `<option ${x === v ? "selected" : ""}>${x}</option>`).join("");
+  picked = null;
+  page.innerHTML = `<h1>Stations on the air</h1><div class="row" style="margin-bottom:12px">
+  <label>Program<select id="k">${[["both", "POTA and SOTA"], ["pota", "POTA"], ["sota", "SOTA"]].map(([v, n]) => `<option value="${v}" ${v === spotKind ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+  <label>Band<select id="b">${opt(bandNames, spotBand, "All bands")}</select></label><label>Mode<select id="m">${opt(["SSB", "CW", "FT8", "FT4", "FM"], spotMode, "All modes")}</select></label>
+  <label>Spotted by<select id="who"><option value="">Anyone</option><option value="self" ${spotWho ? "selected" : ""}>The operator</option></select></label><button class="btn" id="re">Update</button></div>
+  <div id="note"></div>
+  <div class="map"><canvas id="map" tabindex="0" aria-label="Map of stations. The same stations are listed below."></canvas>
+  <div class="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button></div>
+  <div class="tools"><button class="btn" id="fit">Show all</button>${h ? `<button class="btn" id="me">Near me</button>` : ""}<label class="check"><input type="checkbox" id="night" ${mapShow.night ? "checked" : ""}>Night</label><label class="check"><input type="checkbox" id="grid" ${mapShow.grid ? "checked" : ""}>Grid squares</label></div><div id="card" hidden></div></div>
+  <p class="small dim legend"><i class="dot pota"></i>POTA <i class="dot sota"></i>SOTA <i class="dot ring"></i>Ringed: the operator spotted themselves. Pins mark the park or summit, not the operator's exact position.</p>
+  <div id="spots"></div><p><button class="link" data-url="https://pota.app/">Open pota.app to spot yourself</button> <button class="link" data-url="https://sotawatch.sota.org.uk/">Open SOTAwatch</button></p>`;
+  map = new SpotMap($("#map"), mapView, { night: () => mapShow.night, grid: () => mapShow.grid, pick: showCard });
+  on("#k", "change", e => { spotKind = e.target.value; showSpots(); refreshSpots(); }); on("#b", "change", e => { spotBand = e.target.value; showSpots(); }); on("#m", "change", e => { spotMode = e.target.value; showSpots(); }); on("#who", "change", e => { spotWho = e.target.value; showSpots(); });
+  on("#re", "click", refreshSpots); on("[data-url]", "click", e => api("open", { url: e.target.dataset.url }));
+  on("#zin", "click", () => map.zoom(1.7)); on("#zout", "click", () => map.zoom(1 / 1.7)); on("#fit", "click", () => map.fitAll()); on("#me", "click", () => { Object.assign(mapView, { k: 0 }); map.go(h); });
+  for (const n of ["night", "grid"]) on("#" + n, "change", e => { mapShow[n] = e.target.checked; map.draw(); });
+  showSpots(); refreshSpots();
+}
+const spotKinds = () => spotKind === "both" ? ["pota", "sota"] : [spotKind];
+function logSpot(s) { prefill = { call: s.call, freq: s.freq ? String(+s.freq.toFixed(4)) : "", mode: /^[UL]SB$/.test(s.mode) ? "SSB" : s.mode, theirRef: s.ref }; go("contacts"); }
+const mhz = s => s.freq ? s.freq.toFixed(4).replace(/0$/, "") : "";
+const away = s => { const h = here(); if (!h || s.lat == null) return ""; const p = path(h, s); return Math.round(p.km * .621371) + " mi, " + Math.round(p.deg) % 360 + "°"; };
+function rating(s) { const h = here(), day = h ? isDay(new Date(), h.lat, h.lon) : true, n = reportRow(bandOf(s.freq)); return feed.bands?.data?.hf.find(r => r.name === n && r.when === (day ? "day" : "night"))?.state || ""; }
+// Fill in the list and the pins, and leave the map where the user put it.
+function showSpots() {
+  if (tab !== "spots" || !map) return;
+  const h = here(), cut = Date.now() - 45 * 6e4, kinds = spotKinds();
+  const newest = new Map();
+  for (const k of kinds) for (const s of feed[k]?.data || []) { const id = k + s.call + s.ref, o = newest.get(id); if (!o || o.time < s.time) newest.set(id, { ...s, kind: k.toUpperCase(), self: s.self || !!o?.self }); else o.self ||= s.self; }
+  spotList = [...newest.values()].filter(s => !s.off && (feed[s.kind.toLowerCase()].error || new Date(s.time) > cut) && (!spotWho || s.self) && (!spotBand || bandOf(s.freq) === spotBand) && (!spotMode || (spotMode === "SSB" ? /^(SSB|USB|LSB)$/ : new RegExp("^" + spotMode)).test(s.mode))).sort((a, b) => a.time < b.time ? 1 : -1);
+  $("#note").innerHTML = kinds.map(k => feed[k]?.error || !feed[k] ? staleNote(feed[k], k.toUpperCase() + " spots") : "").join("");
+  const lost = spotList.filter(s => s.lat == null).length;
+  $("#spots").innerHTML = spotList.length ? `<div class="scroll"><table><tr><th>UTC</th><th>Station</th><th>MHz</th><th>Mode</th><th>Reference</th><th>Where</th>${h ? "<th>From you</th>" : ""}<th>Band</th><th></th></tr>${spotList.slice(0, 200).map((s, i) => { const r = rating(s); return `<tr><td class="n">${uhm(new Date(s.time))}</td><td><b>${esc(s.call)}</b>${s.self ? `<br><span class="small dim">self-spotted</span>` : ""}</td><td class="n">${mhz(s)}</td><td>${esc(s.mode)}</td><td>${esc(s.ref)}</td><td>${esc(s.name)}${s.where ? ", " + esc(s.where) : ""}</td>${h ? `<td class="n">${away(s)}</td>` : ""}<td class="${r}">${r}</td><td class="n">${s.lat == null ? "" : `<button class="link" data-map="${i}">Map</button>`}<button class="link" data-log="${i}">Log</button></td></tr>`; }).join("")}</table></div>${lost ? `<p class="small dim">${lost} of these ${lost === 1 ? "has" : "have"} no known position, so ${lost === 1 ? "it is" : "they are"} not on the map.</p>` : ""}` : kinds.some(k => feed[k]?.data) ? "<p>No spots match right now.</p>" : "";
+  const list = $("#spots"); on("[data-log]", "click", e => logSpot(spotList[e.target.dataset.log]), list);
+  on("[data-map]", "click", e => { const s = spotList[e.target.dataset.map]; map.go(s); showCard([s]); $(".map").scrollIntoView({ block: "nearest" }); }, list);
+  if (picked) { const p = spotList.find(s => s.call === picked.call && s.ref === picked.ref); if (p) map.picked = picked = p; else showCard([]); }
+  map.set(spotList.filter(s => s.lat != null), h);
+}
+function showCard(l) {
+  const c = $("#card"); picked = map.picked = l.length === 1 ? l[0] : null; c.hidden = !l.length; map.draw(); if (!l.length) return;
+  const s = l[0];
+  c.innerHTML = l.length > 1 ? `<button class="x" aria-label="Close">×</button><b>${l.length} stations here</b>${l.map((s, i) => `<button class="link" data-one="${i}">${esc(s.call)}, ${mhz(s)} ${esc(s.mode)}</button>`).join("")}` :
+    `<button class="x" aria-label="Close">×</button><b class="big">${esc(s.call)}</b><div><b>${mhz(s)} MHz ${esc(s.mode)}</b></div><div>${esc(s.ref)}, ${esc(s.name)}${s.where ? ", " + esc(s.where) : ""}</div>${away(s) ? `<div>${away(s)} from you</div>` : ""}<div class="small dim">${s.self ? "Spotted themselves" : "Spotted by " + esc(s.by || "another station")} ${age(s.time)}</div>${s.note ? `<div class="small">${esc(s.note)}</div>` : ""}<button class="btn main" id="cardlog">Log this contact</button>`;
+  on(".x", "click", () => showCard([]), c); on("[data-one]", "click", e => showCard([l[e.target.dataset.one]]), c); on("#cardlog", "click", () => logSpot(s), c);
+}
+async function refreshSpots() { await Promise.all(spotKinds().map(k => load(k, "spots/" + k).then(showSpots))); }
+
+const report = m => /^(FT8|FT4|JS8)$/.test(m) ? "-10" : /^(CW|RTTY|PSK31|OLIVIA)$/.test(m) ? "599" : "59";
+function contactsPage() {
+  const q = S.qso, e = editQSO, last = q.entries.at(-1), today = uday(new Date());
+  const v = e || { freq: last?.freq || "", mode: last?.mode || "SSB", call: "", theirRef: "", notes: "", ...prefill }; prefill = null;
+  if (!e) { v.sent = report(v.mode); v.rcvd = report(v.mode); }
+  const n = q.entries.filter(x => x.myRef === q.myRef && uday(new Date(x.time)) === today);
+  const need = { POTA: 10, SOTA: 4 }[q.program], count = q.program === "SOTA" ? new Set(n.map(x => x.call)).size : new Set(n.map(x => [x.call, x.band, x.mode].join())).size;
+  const days = [...new Map(q.entries.map(x => [x.myRef + "|" + uday(new Date(x.time)), x])).keys()];
+  const modes = MODES.includes(v.mode) ? MODES : [v.mode, ...MODES];
+  page.innerHTML = `<h1>Contacts</h1>
+  <div class="panel"><form id="head" class="row"><label style="width:130px">Program<select name="program">${[["POTA", "POTA"], ["SOTA", "SOTA"], ["", "Neither"]].map(([a, b]) => `<option value="${a}" ${q.program === a ? "selected" : ""}>${b}</option>`).join("")}</select></label>
+  <label style="width:190px">${q.program === "SOTA" ? "Your summit" : q.program === "POTA" ? "Your park" : "Your location"}<input class="up" name="myRef" value="${esc(q.myRef)}" placeholder="${q.program === "SOTA" ? "W4G/NG-001" : q.program === "POTA" ? "US-0005" : ""}"></label>
+  <p class="grow" style="margin:0 0 6px"><b>${count} today${q.myRef ? " at " + esc(q.myRef) : ""}.</b> ${!need || !q.myRef ? "" : count >= need ? `Past the ${need} needed for ${q.program}.` : `${need - count} more to reach ${need} for ${q.program}.`}</p></form></div>
+  <form id="qso" class="panel"><div class="row">
+  <label style="width:150px">Callsign<input class="up" name="call" value="${esc(v.call)}" required autocomplete="off" spellcheck="false"></label>
+  <label style="width:110px">MHz<input name="freq" value="${esc(v.freq)}" inputmode="decimal" placeholder="14.285" required></label>
+  <label style="width:100px">Mode<select name="mode">${modes.map(m => `<option ${m === v.mode ? "selected" : ""}>${esc(m)}</option>`).join("")}</select></label>
+  <label style="width:70px">Sent<input name="sent" value="${esc(v.sent)}"></label><label style="width:70px">Rcvd<input name="rcvd" value="${esc(v.rcvd)}"></label>
+  <label style="width:130px">Their park or summit<input class="up" name="theirRef" value="${esc(v.theirRef)}"></label>
+  <label style="flex:1;min-width:130px">Notes<input name="notes" value="${esc(v.notes)}"></label>
+  ${e ? `<label style="width:190px">UTC<input name="time" type="datetime-local" step="1" value="${new Date(e.time).toISOString().slice(0, 19)}" required></label>` : ""}
+  <button class="btn main">${e ? "Save changes" : "Log it"}</button>${e ? `<button type="button" class="btn" id="cancel">Cancel</button><button type="button" class="btn bad" id="del">Delete</button>` : ""}</div>
+  <p id="dup" class="small" style="margin:8px 0 0">${e ? "" : "Press Enter to log. The time is stamped in UTC."}</p></form>
+  ${q.entries.length ? `<div class="scroll"><table><tr><th>UTC</th><th>Callsign</th><th>MHz</th><th>Mode</th><th>Sent</th><th>Rcvd</th><th>Theirs</th><th>Mine</th><th>Notes</th><th></th></tr>${[...q.entries].reverse().map(x => `<tr><td class="n">${x.time.slice(5, 10)} ${x.time.slice(11, 16)}</td><td><b>${esc(x.call)}</b></td><td class="n">${esc(x.freq || x.band)}</td><td>${esc(x.mode)}</td><td class="n">${esc(x.sent)}</td><td class="n">${esc(x.rcvd)}</td><td>${esc(x.theirRef)}</td><td>${esc(x.myRef)}</td><td>${esc(x.notes)}</td><td><button class="link" data-e="${x.id}">Edit</button></td></tr>`).join("")}</table></div>
+  <h2>Save for upload</h2><p>Each file holds one place and one UTC day, ready for POTA, SOTA or World Radio League.</p><div class="row">${days.map(d => { const [r, t] = d.split("|"); return `<a class="btn" download href="/export/contacts.adi?ref=${encodeURIComponent(r)}&day=${t}">${esc(r || "No reference")}, ${t}</a>`; }).join("")}<button class="btn" id="new">Start a new log</button></div>` : ""}`;
+  const f = $("#qso"), dup = () => {
+    if (e) return; const c = f.call.value.trim().toUpperCase(), d = c && n.find(x => x.call === c && x.mode === f.mode.value && x.band.toLowerCase() === bandOf(+f.freq.value).toLowerCase());
+    $("#dup").textContent = d ? `Already logged ${c} at ${d.time.slice(11, 16)} UTC on this band and mode.` : "Press Enter to log. The time is stamped in UTC."; $("#dup").className = "small" + (d ? " dup" : "");
+  };
+  f.oninput = dup; dup();
+  f.mode.onchange = () => { f.sent.value = f.rcvd.value = report(f.mode.value); dup(); };
+  f.onsubmit = run(async ev => {
+    ev.preventDefault(); const d = Object.fromEntries(new FormData(f));
+    if (!bandOf(+d.freq)) throw new Error("That frequency is not in an amateur band. Enter it in MHz, such as 14.285.");
+    if (e) d.time += (d.time.length === 16 ? ":00" : "") + "Z"; else delete d.time;
+    S.qso = await api("qso", { do: "save", entry: { ...d, id: e?.id || "" } }); editQSO = null; contactsPage(); $("#qso").call.focus();
+  });
+  const h = $("#head"); h.onsubmit = x => x.preventDefault();
+  h.onchange = run(async () => { const keep = Object.fromEntries(new FormData(f)); S.qso = await api("qso", { do: "head", head: Object.fromEntries(new FormData(h)) }); if (!e) prefill = keep; contactsPage(); });
+  on("[data-e]", "click", x => { editQSO = q.entries.find(y => y.id === x.target.dataset.e); contactsPage(); page.scrollTop = 0; });
+  on("#cancel", "click", () => { editQSO = null; contactsPage(); });
+  on("#del", "click", () => sure("Delete this contact?", `${esc(e.call)} will be removed from the log.`, "Delete", async () => { S.qso = await api("qso", { do: "delete", entry: { id: e.id } }); editQSO = null; contactsPage(); }));
+  on("#new", "click", () => sure("Start a new log?", "The current contacts move to the “old logs” folder. Save them for upload first if you have not yet.", "Start a new log", async () => { S.qso = await api("qso", { do: "new" }); editQSO = null; contactsPage(); }));
+  if (!e) f.call.focus({ preventScroll: true });
+}
+
+function netPage() {
+  const l = S.net, e = editNet, v = e || {}, t = d => l.utc ? uhm(d) : hm(d);
+  const local = d => new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
+  page.innerHTML = `<h1>Net log (ICS-309)</h1><form id="head" class="panel row">
+  <label style="flex:1;min-width:160px">Incident<input name="incident" value="${esc(l.incident)}"></label><label style="flex:1;min-width:140px">Net name or tactical call<input name="net" value="${esc(l.net)}"></label>
+  <label style="flex:1;min-width:160px">Operational period<input name="period" value="${esc(l.period)}"></label><label style="flex:1;min-width:160px">Operator<input name="operator" value="${esc(l.operator)}" placeholder="${esc([S.settings.operator, S.settings.callsign].filter(Boolean).join(", "))}"></label>
+  <label style="width:100px">Times<select name="utc"><option value="">Local</option><option value="1" ${l.utc ? "selected" : ""}>UTC</option></select></label></form>
+  <form id="ent" class="panel"><div class="row"><label style="width:120px">From<input class="up" name="from" value="${esc(v.from)}" required autocomplete="off"></label><label style="width:80px">Msg no.<input name="fromMsg" value="${esc(v.fromMsg)}" autocomplete="off"></label>
+  <label style="width:120px">To<input class="up" name="to" value="${esc(v.to)}" autocomplete="off"></label><label style="width:80px">Msg no.<input name="toMsg" value="${esc(v.toMsg)}" autocomplete="off"></label>
+  <label style="flex:1;min-width:220px">Message<input name="text" value="${esc(v.text)}" autocomplete="off"></label>
+  ${e ? `<label style="width:190px">${l.utc ? "UTC" : "Local"}<input name="time" type="datetime-local" value="${l.utc ? e.time.slice(0, 16) : local(new Date(e.time))}" required></label>` : ""}
+  <button class="btn main">${e ? "Save changes" : "Log it"}</button>${e ? `<button type="button" class="btn" id="cancel">Cancel</button><button type="button" class="btn bad" id="del">Delete</button>` : ""}</div>
+  ${e ? "" : `<p class="small dim" style="margin:8px 0 0">Press Enter to log. The time is stamped for you.</p>`}</form>
+  ${l.entries.length ? `<div class="scroll"><table><tr><th>Time (${l.utc ? "UTC" : "local"})</th><th>From</th><th>Msg</th><th>To</th><th>Msg</th><th>Message</th><th></th></tr>${[...l.entries].reverse().map(x => `<tr><td class="n">${t(new Date(x.time))}</td><td><b>${esc(x.from)}</b></td><td>${esc(x.fromMsg)}</td><td><b>${esc(x.to)}</b></td><td>${esc(x.toMsg)}</td><td>${esc(x.text)}</td><td><button class="link" data-e="${x.id}">Edit</button></td></tr>`).join("")}</table></div>
+  <div class="row"><a class="btn" target="_blank" href="/export/ics309.html">Print or save as PDF</a><a class="btn" download href="/export/ics309.csv">Save for Excel</a><button class="btn" id="new">Start a new log</button></div>` : ""}`;
+  const f = $("#ent"), h = $("#head");
+  h.onsubmit = x => x.preventDefault();
+  h.onchange = run(async x => { const d = Object.fromEntries(new FormData(h)); d.utc = !!d.utc; S.net = await api("net", { do: "head", head: d }); if (x.target.name === "utc") netPage(); });
+  f.onsubmit = run(async x => {
+    x.preventDefault(); const d = Object.fromEntries(new FormData(f));
+    if (e) d.time = (l.utc ? new Date(d.time + "Z") : new Date(d.time)).toISOString();
+    S.net = await api("net", { do: "save", entry: { ...d, id: e?.id || "" } }); editNet = null; netPage(); $("#ent").from.focus();
+  });
+  on("[data-e]", "click", x => { editNet = l.entries.find(y => y.id === x.target.dataset.e); netPage(); page.scrollTop = 0; });
+  on("#cancel", "click", () => { editNet = null; netPage(); });
+  on("#del", "click", () => sure("Delete this entry?", "It will be removed from the net log.", "Delete", async () => { S.net = await api("net", { do: "delete", entry: { id: e.id } }); editNet = null; netPage(); }));
+  on("#new", "click", () => sure("Start a new net log?", "The current log moves to the “old logs” folder. Print or save it first if your agency needs a copy.", "Start a new log", async () => { S.net = await api("net", { do: "new" }); editNet = null; netPage(); }));
+}
+
+function listsPage() {
+  const L = S.checklists, save = async () => { S.checklists = await api("checklists", S.checklists); };
+  page.innerHTML = `<h1>Checklists</h1><div class="days" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))">${L.map((l, i) => `<div class="panel"><h2>${esc(l.name)}</h2><p class="small dim">${l.done.filter(Boolean).length} of ${l.items.length} done</p>${l.items.map((t, j) => `<label class="check" style="padding:5px 0"><input type="checkbox" data-i="${i}" data-j="${j}" ${l.done[j] ? "checked" : ""}>${esc(t)}</label>`).join("")}
+  <div class="row" style="margin-top:10px"><button class="btn" data-clear="${i}">Clear checks</button><button class="btn" data-ed="${i}">Edit list</button></div></div>`).join("")}</div>`;
+  on("[data-j]", "change", async e => { L[e.target.dataset.i].done[e.target.dataset.j] = e.target.checked; await save(); const { i, j } = e.target.dataset; listsPage(); $(`[data-i="${i}"][data-j="${j}"]`).focus(); });
+  on("[data-clear]", "click", async e => { L[e.target.dataset.clear].done.fill(false); await save(); listsPage(); });
+  on("[data-ed]", "click", e => { const l = L[e.target.dataset.ed]; ask(`<h2>${esc(l.name)} checklist</h2><label>One item per line<textarea name="t" rows="14">${esc(l.items.join("\n"))}</textarea></label><div class="row end"><button type="button" class="btn" data-close>Cancel</button><button class="btn main">Save</button></div>`, async d => {
+    const was = new Set(l.items.filter((_, i) => l.done[i])); l.items = d.get("t").split("\n").map(x => x.trim()).filter(Boolean); l.done = l.items.map(x => was.has(x)); await save(); listsPage(); }); });
+}
+
+function refPage() {
+  const C = S.channels, tbl = (h, r) => `<div class="scroll"><table><tr>${h.map(x => `<th>${x}</th>`).join("")}</tr>${r.map(x => `<tr>${x.map((c, i) => `<td class="n">${i ? esc(c) : `<b>${esc(c)}</b>`}</td>`).join("")}</tr>`).join("")}</table></div>`;
+  page.innerHTML = `<h1>Frequencies</h1><h2>Your local channels</h2><p>Add your county's RACES repeaters, simplex channels and packet gateways here.</p>
+  ${C.length ? `<div class="scroll"><table><tr><th>Name</th><th>MHz and offset</th><th>Tone</th><th>Note</th><th></th></tr>${C.map((c, i) => `<tr><td><b>${esc(c.name)}</b></td><td class="n">${esc(c.freq)}</td><td class="n">${esc(c.tone)}</td><td>${esc(c.note)}</td><td><button class="link" data-c="${i}">Edit</button></td></tr>`).join("")}</table></div>` : ""}<button class="btn" id="add">Add a channel</button>
+  <h2>Common activity, MHz</h2>${tbl(["Band", "CW, QRP and SOTA", "FT8", "JS8", "SSB, QRP"], frequencies)}<p class="small dim">Customary spots, not assignments. Listen first.</p>
+  <h2>US phone segments, MHz</h2>${tbl(["Band", "General and up", "Notes"], phone)}
+  <h2>VHF and UHF simplex</h2><p>146.520 (2 m calling), 446.000 (70 cm calling), 223.500 (1.25 m calling), 52.525 (6 m FM calling), 144.200 and 50.125 (SSB calling), 144.390 (APRS in North America).</p>
+  <h2>NOAA Weather Radio</h2><p class="n" style="white-space:normal">${weatherRadio.join(", ")} MHz FM</p><h2>Time signals</h2><p>${timeStations}</p>
+  <p class="small dim">Checked December 2026. Your license class and the current FCC rules decide what you may use.</p>`;
+  const edit = i => { const c = C[i] || {}; ask(`<h2>${C[i] ? "Edit" : "Add a"} channel</h2><label>Name<input name="name" value="${esc(c.name)}" required placeholder="County primary repeater"></label><label>MHz and offset<input name="freq" value="${esc(c.freq)}" required placeholder="146.940 -"></label><label>Tone<input name="tone" value="${esc(c.tone)}"></label><label>Note<input name="note" value="${esc(c.note)}"></label><div class="row end">${C[i] ? `<button type="button" class="btn bad" id="del">Remove</button>` : ""}<button type="button" class="btn" data-close>Cancel</button><button class="btn main">Save</button></div>`,
+    async d => { const n = [...C]; n[i ?? n.length] = Object.fromEntries(d); S.channels = await api("channels", n); refPage(); }); on("#del", "click", async () => { S.channels = await api("channels", C.filter((_, j) => j !== i)); dlg.close(); refPage(); }, dlg); };
+  on("[data-c]", "click", e => edit(+e.target.dataset.c)); on("#add", "click", () => edit());
+}
+
+function toolsPage() {
+  const h = here();
+  page.innerHTML = `<h1>Grid tools</h1><div class="panel"><h2>Distance and heading</h2><div class="row"><label style="width:160px">From grid<input id="a" class="up" value="${esc(S.settings.grid)}"></label><label style="width:160px">To grid<input id="b" class="up" placeholder="FN31pr"></label></div><p id="o1" style="margin-top:12px"></p></div>
+  <div class="panel"><h2>Coordinates to grid</h2><div class="row"><label style="width:160px">Latitude<input id="la" value="${h ? h.lat : ""}" placeholder="39.7392"></label><label style="width:160px">Longitude<input id="lo" value="${h ? h.lon : ""}" placeholder="-104.9903"></label></div><p id="o2" style="margin-top:12px"></p></div><p class="dim">West longitudes and south latitudes are negative.</p>`;
+  const f = () => {
+    const a = gridToLatLon($("#a").value), b = gridToLatLon($("#b").value); let s = "Enter two grid squares, such as DM79 or FN31pr.";
+    if (a && b) { const p = path(a, b), r = path(b, a); s = `<b>${Math.round(p.km * .621371)} miles (${Math.round(p.km)} km), beam heading ${Math.round(p.deg) % 360}°.</b> Return path ${Math.round(r.deg) % 360}°. Headings are from true north.`; }
+    $("#o1").innerHTML = s;
+    const la = parseFloat($("#la").value), lo = parseFloat($("#lo").value);
+    $("#o2").innerHTML = Math.abs(la) <= 90 && Math.abs(lo) <= 180 ? `<b>${latLonToGrid(la, lo)}</b> (8 characters: ${latLonToGrid(la, lo, 8)})` : "Enter decimal degrees.";
+  };
+  page.oninput = e => { if (tab === "tools") f(e); }; f();
+}
+
+function setupPage() {
+  const s = S.settings;
+  page.innerHTML = `<h1>Setup</h1><form id="f" class="panel" style="display:grid;gap:14px;max-width:560px">
+  <div class="row"><label style="flex:1">Callsign<input class="up" name="callsign" value="${esc(s.callsign)}" autocomplete="off"></label><label style="flex:2">Your name, for forms<input name="operator" value="${esc(s.operator)}"></label></div>
+  <div class="row"><label style="flex:1">Grid square<input name="grid" value="${esc(s.grid)}" placeholder="DM79mr"></label><label style="flex:1">Latitude<input name="lat" value="${s.lat ?? ""}"></label><label style="flex:1">Longitude<input name="lon" value="${s.lon ?? ""}"></label></div>
+  <div class="row mid"><button type="button" class="btn" id="geo">Use this PC's location</button><span class="small dim">Needs Windows location turned on, and usually internet.</span></div>
+  <label style="max-width:260px">Screen<select name="theme">${[["day", "Day, for sunlight"], ["night", "Night, dark"], ["red", "Red, keeps night vision"]].map(([v, n]) => `<option value="${v}" ${s.theme === v ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+  <label class="check"><input type="checkbox" name="sound" ${s.sound ? "checked" : ""}>Beep when it is time to ID</label><p class="small dim" style="margin:-8px 0 0">Leave this off if Windows plays sound through your radio interface. The beep could go out over the air.</p>
+  <div><button class="btn main">Save</button></div></form>
+  <h2>Your data</h2><p>Logs and settings stay on this PC, in <b style="overflow-wrap:anywhere">${esc(S.dataDir)}</b>.</p><button class="btn" id="open">Open the folder</button>
+  <p style="margin-top:14px">To run from a USB stick, make a folder named HamFieldData beside the launcher and start it again. Everything is then kept there.</p>
+  <h2>What goes over the internet</h2><p>Your location goes to the National Weather Service for the forecast. NOAA, hamqsl.com, pota.app, sota.org.uk and a time server are asked for public data. The update check asks SourceForge, GitLab, GitHub and Windows' own package service for version numbers. New launcher versions come from GitHub. Your logs are never sent.</p><p class="dim">Version ${esc(S.version)}</p>`;
+  const f = $("#f");
+  f.grid.oninput = () => { const p = gridToLatLon(f.grid.value); if (p) { f.lat.value = p.lat.toFixed(4); f.lon.value = p.lon.toFixed(4); } };
+  f.lat.oninput = f.lon.oninput = () => { const a = parseFloat(f.lat.value), o = parseFloat(f.lon.value); if (Math.abs(a) <= 90 && Math.abs(o) <= 180) f.grid.value = latLonToGrid(a, o); };
+  f.theme.onchange = () => document.documentElement.dataset.theme = f.theme.value;
+  on("#geo", "click", () => new Promise((ok, no) => navigator.geolocation.getCurrentPosition(p => { f.lat.value = p.coords.latitude.toFixed(4); f.lon.value = p.coords.longitude.toFixed(4); f.lat.oninput(); toast("Location filled in. Press Save."); ok(); }, () => no(new Error("Windows did not give a location. Type your grid square instead.")), { timeout: 15000 })));
+  on("#open", "click", () => api("openfolder", {}));
+  f.onsubmit = run(async e => {
+    e.preventDefault(); const d = Object.fromEntries(new FormData(f)), num = v => v.trim() === "" ? null : Number(v);
+    if (d.grid.trim() && !gridToLatLon(d.grid)) throw new Error("That grid square is not valid. Use 4 or 6 characters, such as DM79 or DM79mr.");
+    const lat = num(d.lat), lon = num(d.lon); if (Number.isNaN(lat) || Number.isNaN(lon)) throw new Error("Latitude and longitude must be decimal numbers.");
+    const g = d.grid.trim(); S.settings = await api("settings", { ...d, grid: g.slice(0, 2).toUpperCase() + g.slice(2).toLowerCase(), lat, lon, sound: "sound" in d });
+    me(); toast("Saved."); delete feed.weather; alertBar(); await load("weather"); redraw("launch"); redraw("weather");
+  });
+}
+function me() {
+  const s = S.settings; document.documentElement.dataset.theme = s.theme || "day";
+  $("#call").textContent = s.callsign || ""; $("#where").textContent = s.grid || "No location set";
+}
+
+// ---- start --------------------------------------------------------------
+const every = (min, f) => setInterval(f, min * 6e4);
+const conditions = async () => { await Promise.all([load("weather"), load("bands"), load("space")]); for (const t of ["launch", "weather", "bands"]) if (!dlg.open) redraw(t); };
+try {
+  S = await api("state"); me(); tick(); programs = await api("programs"); go(S.settings.callsign ? "launch" : "setup");
+  loadUpdates(); loadSelf(); setTimeout(loadPrograms, 6000); setTimeout(loadPrograms, 25000); // pick up what the search of the drives finds
+  checkClock(); conditions();
+  setInterval(() => api("ping", {}).catch(() => { }), 20000);
+  every(10, conditions); every(30, checkClock); every(1, () => tab === "spots" && refreshSpots());
+  addEventListener("focus", () => { if (!dlg.open) loadPrograms(); }); addEventListener("online", () => { conditions(); checkClock(); });
+} catch (e) { page.textContent = e.message; }
