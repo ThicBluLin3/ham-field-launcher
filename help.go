@@ -65,7 +65,7 @@ func (s *server) helpReport() string {
 
 	var b strings.Builder
 	line := func(f string, a ...any) { fmt.Fprintf(&b, f+"\n", a...) }
-	line("Ham Field Launcher %s", version)
+	line("Let's Play Radio %s", version)
 	line("%s", osVersion())
 	line("Made %s UTC", time.Now().UTC().Format("2006-01-02 15:04"))
 	line("Updates: %s", orText(c.Updates, "manual"))

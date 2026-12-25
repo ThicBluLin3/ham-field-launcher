@@ -1,5 +1,5 @@
-HAM FIELD LAUNCHER
-Copyright (C) 2026 the Ham Field Launcher contributors
+LET'S PLAY RADIO
+Copyright (C) 2026 the Let's Play Radio contributors
 
 This program is free software: you can redistribute it and/or modify it under
 the terms of the GNU General Public License as published by the Free Software

@@ -1,4 +1,4 @@
-// Ham Field Launcher: one window that starts ham radio programs and shows
+// Let's Play Radio: one window that starts ham radio programs and shows
 // time, weather, band conditions, spots and field logs.
 //
 // The program is a small web server that listens only on this PC (127.0.0.1)
@@ -42,7 +42,7 @@ func main() {
 	}
 	dir := dataDir()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		fatal("Ham Field Launcher cannot create its data folder:\n" + err.Error())
+		fatal("Let's Play Radio cannot create its data folder:\n" + err.Error())
 	}
 	exe, err := os.Executable()
 	if err != nil {
@@ -85,7 +85,7 @@ func main() {
 
 	store, err := openStore(dir)
 	if err != nil {
-		fatal("Ham Field Launcher cannot read its saved data:\n" + err.Error())
+		fatal("Let's Play Radio cannot read its saved data:\n" + err.Error())
 	}
 	var ln net.Listener
 	token := resumeToken
@@ -106,7 +106,7 @@ func main() {
 		token = hex.EncodeToString(buf)
 		if ln, err = net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", preferredPort)); err != nil {
 			if ln, err = net.Listen("tcp", "127.0.0.1:0"); err != nil {
-				fatal("Ham Field Launcher cannot start:\n" + err.Error())
+				fatal("Let's Play Radio cannot start:\n" + err.Error())
 			}
 		}
 	}
@@ -185,6 +185,6 @@ func dataDir() string {
 
 func fatal(msg string) {
 	log.Print(msg)
-	messageBox("Ham Field Launcher", msg)
+	messageBox("Let's Play Radio", msg)
 	os.Exit(1)
 }

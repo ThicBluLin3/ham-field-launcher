@@ -59,7 +59,7 @@ func adif(qs []QSO) []byte {
 			fmt.Fprintf(&b, "<%s:%d>%s ", name, len(v), v)
 		}
 	}
-	b.WriteString("Ham Field Launcher contact log\r\n")
+	b.WriteString("Let's Play Radio contact log\r\n")
 	field("ADIF_VER", "3.1.4")
 	field("PROGRAMID", "HamFieldLauncher")
 	field("PROGRAMVERSION", version)

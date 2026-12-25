@@ -1,4 +1,4 @@
-HAM FIELD LAUNCHER
+LET'S PLAY RADIO
 
 To start
 1. Unzip, then double-click HamFieldLauncher.exe. Nothing is installed.

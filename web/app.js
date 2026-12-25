@@ -47,13 +47,13 @@ function tick() {
   $("#local").textContent = d.toLocaleTimeString();
   $("#localdate").textContent = d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) + " local";
   const b = $("#idtimer"); $("#idstop").hidden = !idStart;
-  if (!idStart) { b.textContent = "Start ID timer"; b.className = "chip"; document.title = "Ham Field Launcher"; }
+  if (!idStart) { b.textContent = "Start ID timer"; b.className = "chip"; document.title = "Let's Play Radio"; }
   else {
     const left = 600 - Math.floor((performance.now() - idStart) / 1000);
     const t = Math.floor(Math.max(left, 0) / 60) + ":" + two(Math.max(left, 0) % 60);
     b.textContent = left <= 0 ? "ID NOW, then click" : left <= 60 ? `ID in ${t}, then click` : `ID in ${t}`;
     b.className = "chip" + (left <= 0 ? " due" : left <= 60 ? " warn" : "");
-    document.title = left <= 60 ? "ID NOW - Ham Field Launcher" : "Ham Field Launcher";
+    document.title = left <= 60 ? "ID NOW - Let's Play Radio" : "Let's Play Radio";
     const stage = left <= 0 ? 2 : left <= 60 ? 1 : 0;
     if (stage > beeped) { beeped = stage; if (S.settings.sound) beep(); }
   }

@@ -323,7 +323,7 @@ func (s *server) guard(next http.Handler) http.Handler {
 				// Drop the secret from the address. A page rather than a
 				// redirect, so the strict cookie is sent on the next request.
 				h.Set("Content-Type", "text/html; charset=utf-8")
-				w.Write([]byte(`<!doctype html><title>Ham Field Launcher</title><meta http-equiv="refresh" content="0;url=/">`))
+				w.Write([]byte(`<!doctype html><title>Let's Play Radio</title><meta http-equiv="refresh" content="0;url=/">`))
 				return
 			}
 			next.ServeHTTP(w, r)
@@ -331,7 +331,7 @@ func (s *server) guard(next http.Handler) http.Handler {
 		}
 		c, err := r.Cookie("hfl")
 		if err != nil || !same(c.Value) {
-			http.Error(w, "Start Ham Field Launcher from its icon.", http.StatusForbidden)
+			http.Error(w, "Start Let's Play Radio from its icon.", http.StatusForbidden)
 			return
 		}
 		if r.Method != "GET" && r.Header.Get("X-HFL") != "1" {

@@ -1,4 +1,6 @@
-# Ham Field Launcher
+# Let's Play Radio
+
+*A ham radio launcher for the field and for beginners. It used to be called Ham Field Launcher, and the files still carry that name.*
 
 > **Downloads and updates are paused (2026-12-25).** Windows Defender reported version 0.5.1 as a Trojan. It looks like a false alarm, but that is not confirmed. Please do not run 0.5.1 until this notice is gone.
 
