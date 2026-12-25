@@ -22,5 +22,6 @@ json.dump({"version": os.environ["V"], "file": "HamFieldLauncher.exe.gz", "sha25
 with zipfile.ZipFile("HamFieldLauncher.zip", "w", zipfile.ZIP_DEFLATED) as z:
     z.write("dist/HamFieldLauncher.exe", "HamFieldLauncher/HamFieldLauncher.exe")
     z.write("README.txt", "HamFieldLauncher/README.txt")
+    z.write("LICENSE", "HamFieldLauncher/LICENSE.txt")
 PY
 echo "version $v is built. Commit and push to main to publish it."

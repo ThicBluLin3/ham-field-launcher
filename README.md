@@ -22,3 +22,7 @@ Download [HamFieldLauncher.zip](https://github.com/ThicBluLin3/ham-field-launche
 With Go installed, run `./release.sh "What changed."` on Linux, macOS or WSL. It tests and builds the program, and writes `latest.json` and `HamFieldLauncher.exe.gz`, which running launchers update from once they are on `main`.
 
 Map outlines come from Natural Earth and the US Census Bureau, by way of the `world-atlas` and `us-atlas` packages.
+
+## License
+
+Free and open source under the [GNU General Public License](LICENSE), version 3 or later. Credits for the work of others in the program are in [web/credits.txt](web/credits.txt). The radio programs it opens or downloads are separate and have their own licenses.
