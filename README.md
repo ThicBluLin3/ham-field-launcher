@@ -1,5 +1,7 @@
 # Ham Field Launcher
 
+> **Downloads and updates are paused (2026-12-25).** Windows Defender reported version 0.5.1 as a Trojan. It looks like a false alarm, but that is not confirmed. Please do not run 0.5.1 until this notice is gone.
+
 One window for ham radio in the field on Windows, made for RACES, POTA and SOTA.
 
 - Finds the ham programs on the PC and starts them, one at a time or as a kit

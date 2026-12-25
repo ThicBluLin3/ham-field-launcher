@@ -11,7 +11,9 @@ grep -q "\"ProductVersion\":\"$v\"" winres/winres.json || { echo "winres.json is
 go vet . && go test .
 go run github.com/tc-hib/go-winres@v0.3.3 make --arch 386
 mkdir -p dist
-GOOS=windows GOARCH=386 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H windowsgui" -o dist/HamFieldLauncher.exe .
+# Symbols stay in: stripped 32-bit Go programs are known to set off false virus
+# alarms. Without the commit stamp, anyone can rebuild the same bytes.
+GOOS=windows GOARCH=386 CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-H windowsgui" -o dist/HamFieldLauncher.exe .
 gzip -9nc dist/HamFieldLauncher.exe > HamFieldLauncher.exe.gz
 sum=$(sha256sum dist/HamFieldLauncher.exe | cut -d' ' -f1)
 NOTES="$1" V="$v" SUM="$sum" python3 - <<'PY'

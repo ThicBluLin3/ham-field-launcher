@@ -1,6 +1,6 @@
 {
- "version": "0.5.1",
+ "version": "0.4.0",
  "file": "HamFieldLauncher.exe.gz",
- "sha256": "f69dd209d4b99ea3260b403ddd78d4efc20e155e6bee06df5ce26dc270088bb1",
- "notes": "Restart now no longer waits for the check of other programs, and a version that does not start is undone."
+ "sha256": "c5c00650719f953fb2083bcfac02d38220898412751396ffb10ad5cb5ef52306",
+ "notes": "Adds a live map of POTA and SOTA stations, and the launcher now updates itself."
 }

@@ -22,7 +22,7 @@ import (
 	"time"
 )
 
-var version = "0.5.1" // a variable so a test build can claim another
+var version = "0.5.2" // a variable so a test build can claim another
 
 const preferredPort = 47311
 
