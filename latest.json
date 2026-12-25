@@ -1,6 +1,6 @@
 {
- "version": "0.5.0",
+ "version": "0.5.1",
  "file": "HamFieldLauncher.exe.gz",
- "sha256": "c176b98c019ea4be439138765234d20b037fa784e6ad5f1a24e3700c304e449f",
- "notes": "Adds weather radar to the Weather page, and county lines when you zoom in on a map."
+ "sha256": "f69dd209d4b99ea3260b403ddd78d4efc20e155e6bee06df5ce26dc270088bb1",
+ "notes": "Restart now no longer waits for the check of other programs, and a version that does not start is undone."
 }

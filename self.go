@@ -248,11 +248,68 @@ func copyFile(from, to string) error {
 
 // startAgain runs the program file afresh. resume hands over the address and
 // secret of the open window, so that window carries on with the new version.
-func startAgain(exe, resume string) error {
+func startAgain(exe, resume string) (*exec.Cmd, error) {
 	c := exec.Command(exe)
 	c.Env = os.Environ()
 	if resume != "" {
 		c.Env = append(c.Env, "HFL_RESUME="+resume)
 	}
-	return c.Start()
+	return c, c.Start()
+}
+
+// How long a new version gets to answer. Virus scanners can hold up the first
+// start of a new file.
+var handOverWait = 60 * time.Second
+
+// handOver starts the version now in place and waits for it to answer at the
+// address in runFile. If it does not, the version before it is put back.
+func (s *selfUpdater) handOver(runFile, resume string) {
+	c, err := startAgain(s.exe, resume)
+	if err == nil {
+		ended := make(chan struct{})
+		go func() { c.Wait(); close(ended) }()
+		if answers(runFile, ended) {
+			return
+		}
+		c.Process.Kill()
+		<-ended
+		err = errors.New("it did not answer")
+	}
+	log.Printf("the new version did not start, going back to %s: %v", version, err)
+	bad := s.exe + ".bad"
+	os.Remove(bad)
+	if err := os.Rename(s.exe, bad); err != nil {
+		log.Print(err)
+		return
+	}
+	if err := os.Rename(s.exe+".old", s.exe); err != nil {
+		log.Print(err)
+		os.Rename(bad, s.exe)
+		return
+	}
+	os.Remove(bad)
+	if _, err := startAgain(s.exe, resume); err != nil {
+		log.Print(err)
+	}
+}
+
+// answers waits for a launcher to answer, until it ends or time is up.
+func answers(runFile string, ended <-chan struct{}) bool {
+	c := http.Client{Timeout: 2 * time.Second}
+	for end := time.Now().Add(handOverWait); time.Now().Before(end); {
+		u, _ := os.ReadFile(runFile) // rewritten if the new version had to take another address
+		if r, err := c.Get(strings.Replace(string(u), "/?t=", "/hello?t=", 1)); err == nil {
+			b, _ := io.ReadAll(io.LimitReader(r.Body, 64))
+			r.Body.Close()
+			if strings.HasPrefix(string(b), "ham-field-launcher ") {
+				return true
+			}
+		}
+		select {
+		case <-ended:
+			return false
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
+	return false
 }

@@ -83,17 +83,18 @@ type updateState struct {
 }
 
 type updater struct {
-	mu      sync.Mutex
-	work    sync.Mutex // one check or install at a time
-	st      updateState
-	busy    string
-	waiting string    // why automatic mode is holding off
-	retry   time.Time // after a check that failed
-	path    string
-	dir     string
-	feeds   *feeds
-	list    func() []Program
-	auto    func() bool
+	mu         sync.Mutex
+	work       sync.Mutex // one check or install at a time
+	installing sync.Mutex // held while an installer runs, which must not be cut short
+	st         updateState
+	busy       string
+	waiting    string    // why automatic mode is holding off
+	retry      time.Time // after a check that failed
+	path       string
+	dir        string
+	feeds      *feeds
+	list       func() []Program
+	auto       func() bool
 }
 
 func newUpdater(dir string, f *feeds, list func() []Program, auto func() bool) *updater {
@@ -453,6 +454,10 @@ func (u *updater) installAll() {
 func (u *updater) install(id string) error {
 	u.work.Lock()
 	defer u.work.Unlock()
+	if !u.installing.TryLock() {
+		return errors.New("the launcher is restarting")
+	}
+	defer u.installing.Unlock()
 	u.mu.Lock()
 	n := slices.IndexFunc(u.st.Items, func(i UpdateItem) bool { return i.ID == id })
 	var it UpdateItem

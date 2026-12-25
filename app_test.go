@@ -521,3 +521,36 @@ func TestRadar(t *testing.T) {
 		t.Errorf("saved: %s", b)
 	}
 }
+
+// Restarting for a new launcher version must not wait for a check of the other
+// programs, but must not cut an installer short.
+func TestRestartDuringUpdates(t *testing.T) {
+	dir := t.TempDir()
+	f := newFeeds(dir)
+	restarted := make(chan bool, 1)
+	s := &server{token: "t", host: "h", static: http.NotFoundHandler(), feeds: f, self: newSelfUpdater(dir, filepath.Join(dir, "x.exe"), f, func() bool { return false }), up: newUpdater(dir, f, nil, nil)}
+	s.restart = func() { restarted <- true }
+	press := func() string {
+		r := httptest.NewRequest("POST", "http://h/api/self/restart", strings.NewReader("{}"))
+		r.Header.Set("X-HFL", "1")
+		r.AddCookie(&http.Cookie{Name: "hfl", Value: "t"})
+		w := httptest.NewRecorder()
+		s.handler().ServeHTTP(w, r)
+		return w.Body.String()
+	}
+	s.up.installing.Lock()
+	if got := press(); !strings.Contains(got, "being updated") {
+		t.Errorf("during an install: %s", got)
+	}
+	s.up.installing.Unlock()
+	s.up.work.Lock() // a check is running
+	if got := press(); !strings.Contains(got, "no new version") {
+		t.Errorf("during a check: %s", got)
+	}
+	if !s.up.installing.TryLock() {
+		t.Error("a failed restart left installs blocked")
+	}
+	if len(restarted) != 0 {
+		t.Error("restarted with nothing to install")
+	}
+}

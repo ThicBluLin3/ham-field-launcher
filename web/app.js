@@ -170,10 +170,23 @@ async function loadSelf() {
 function selfBar() {
   const b = $("#newver"); b.hidden = !self?.ready; if (self?.ready) b.textContent = `Version ${self.ready} is ready. Restart now`;
 }
+let restarting = false;
 async function restartSelf() {
-  await api("self/restart", {}); toast("Restarting with the new version.");
-  for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 500)); try { const v = await api("state"); if (v.version !== S.version) return location.reload(); } catch { } }
-  throw new Error("The launcher did not come back. Close this window and start it again.");
+  if (restarting) return;
+  restarting = true; const bar = $("#newver"), go = $("#selfgo"); let gone = false;
+  bar.disabled = true; bar.textContent = "Restarting"; if (go) { go.disabled = true; go.textContent = "Restarting"; }
+  try {
+    await api("self/restart", {});
+    for (let i = 0; i < 160; i++) {
+      await new Promise(r => setTimeout(r, 500));
+      let v = null; try { v = await api("state"); } catch { gone = true; }
+      if (v && v.version !== S.version) return location.reload();
+      if (v && gone) throw new Error("The new version did not start on this PC, so the version you had was put back.");
+    }
+    throw new Error("The restart is stuck. Close this window and open the launcher again.");
+  } finally {
+    restarting = false; bar.disabled = false; selfBar(); if (tab === "updates") updatesPage();
+  }
 }
 $("#newver").onclick = run(async () => {
   if (tab === "contacts" && $("#qso")?.call.value || tab === "net" && ($("#ent")?.from.value || $("#ent")?.text.value)) throw new Error("Finish or clear the entry you are typing first.");

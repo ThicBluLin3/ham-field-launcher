@@ -22,7 +22,7 @@ import (
 	"time"
 )
 
-var version = "0.5.0" // a variable so a test build can claim another
+var version = "0.5.1" // a variable so a test build can claim another
 
 const preferredPort = 47311
 
@@ -66,13 +66,16 @@ func main() {
 	}
 	log.Printf("version %s, data in %s", version, dir)
 
-	os.Remove(exe + ".old") // left by the last update
+	go func() { // left by the last update, whose program may still be closing
+		time.Sleep(10 * time.Second)
+		os.Remove(exe + ".old")
+	}()
 	f := newFeeds(dir)
 	self := newSelfUpdater(dir, exe, f, func() bool { return true })
 	if !resuming && self.pending() { // downloaded last time, but not put in place
 		if err := self.apply(); err != nil {
 			log.Printf("launcher update: %v", err)
-		} else if startAgain(exe, "") == nil {
+		} else if _, err := startAgain(exe, ""); err == nil {
 			return
 		}
 	}
@@ -111,18 +114,16 @@ func main() {
 	s := &server{store: store, token: token, host: ln.Addr().String(), static: http.FileServer(http.FS(static)), feeds: f, self: self, scan: newScan(dir)}
 	s.up = newUpdater(dir, s.feeds, s.programs, s.autoUpdates)
 	self.on = s.selfUpdates
+	web := &http.Server{Handler: s.handler()}
 	s.restart = func() {
-		s.up.work.Lock() // let a running update finish
-		ln.Close()
-		if err := startAgain(exe, ln.Addr().String()+" "+token); err != nil {
-			log.Print(err)
-		}
+		web.Close() // the window's connections too, or Windows may not free the address
+		self.handOver(runFile, ln.Addr().String()+" "+token)
 		os.Exit(0)
 	}
 	go self.loop()
 	go s.scan.run()
 	go s.up.loop()
-	go func() { log.Print(http.Serve(ln, s.handler())) }()
+	go func() { log.Print(web.Serve(ln)) }()
 
 	if resuming {
 		log.Print("carrying on in the open window")
@@ -136,7 +137,7 @@ func main() {
 			break
 		}
 	}
-	s.up.work.Lock() // let a running update finish
+	s.up.installing.Lock() // let a running installer finish; a check can be dropped
 	if self.pending() {
 		if err := self.apply(); err != nil {
 			log.Printf("launcher update: %v", err)

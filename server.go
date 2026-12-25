@@ -175,7 +175,12 @@ func (s *server) handler() http.Handler {
 		return s.store.Conf.Settings, s.store.saveConf()
 	}))
 	m.HandleFunc("POST /api/self/restart", s.free(func(r *http.Request) (any, error) {
+		// A check of the other programs can be dropped, but an installer cannot.
+		if !s.up.installing.TryLock() {
+			return nil, errors.New("another program is being updated. Try again when that is done")
+		}
 		if err := s.self.apply(); err != nil {
+			s.up.installing.Unlock()
 			return nil, err
 		}
 		time.AfterFunc(300*time.Millisecond, s.restart) // after this answer is sent
