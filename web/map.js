@@ -95,9 +95,9 @@ export class SpotMap {
     for (const p of this.spots) { const [x, y] = this.px(p); if (x < -20 || y < -20 || x > w + 20 || y > h + 20) continue; const q = groups.find(a => Math.hypot(a.x - x, a.y - y) < 15); if (q) q.of.push(p); else groups.push({ x, y, of: [p] }); }
     for (const q of groups) {
       const s = q.of[0].s, many = q.of.length > 1, sel = q.of.some(p => this.picked && p.s.call === this.picked.call && p.s.ref === this.picked.ref);
-      g.beginPath(); if (many) g.arc(q.x, q.y, 11, 0, 7); else if (s.kind === "SOTA") { g.moveTo(q.x, q.y - 9); g.lineTo(q.x + 8, q.y + 6); g.lineTo(q.x - 8, q.y + 6); g.closePath(); } else g.arc(q.x, q.y, 7, 0, 7);
-      g.fillStyle = many ? col("--ink") : col(s.kind === "SOTA" ? "--sota" : "--pota"); g.fill(); g.strokeStyle = col("--panel"); g.lineWidth = 2; g.stroke();
-      if (sel || !many && s.self) { g.beginPath(); g.arc(q.x, q.y, sel ? 15 : 11, 0, 7); g.strokeStyle = col(sel ? "--ink" : s.kind === "SOTA" ? "--sota" : "--pota"); g.lineWidth = sel ? 3 : 2; g.stroke(); }
+      g.beginPath(); if (many) g.arc(q.x, q.y, 11, 0, 7); else g.arc(q.x, q.y, 7, 0, 7);
+      g.fillStyle = many ? col("--ink") : col("--pota"); g.fill(); g.strokeStyle = col("--panel"); g.lineWidth = 2; g.stroke();
+      if (sel || !many && s.self) { g.beginPath(); g.arc(q.x, q.y, sel ? 15 : 11, 0, 7); g.strokeStyle = col(sel ? "--ink" : "--pota"); g.lineWidth = sel ? 3 : 2; g.stroke(); }
       g.textAlign = "center"; if (many) { g.fillStyle = col("--panel"); g.fillText(q.of.length, q.x, q.y); }
       else if (z > 4.2 || this.spots.length < 12) { g.textAlign = "left"; g.lineWidth = 3; g.strokeStyle = col("--panel"); g.lineJoin = "round"; g.strokeText(s.call, q.x + 14, q.y); g.fillStyle = col("--ink"); g.fillText(s.call, q.x + 14, q.y); }
     }

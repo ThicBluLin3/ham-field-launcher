@@ -42,7 +42,7 @@ var catalogue = []known{
 	{id: "flarq", name: "flarq", desc: "Error-free file transfer", group: "Fldigi suite", shortcut: `^flarq\b`, globs: []string{`fldigi*\flarq.exe`}, exe: "flarq.exe", url: "https://sourceforge.net/projects/fldigi/files/fldigi/"},
 
 	{id: "wrl", name: "World Radio League Desktop", desc: "Logbook, works offline and syncs later", group: "Logging", shortcut: `^(wrl|world radio league)\b`, globs: []string{`WRL*\WRL*.exe`, `World Radio League*\World Radio League*.exe`}, files: regexp.MustCompile(`^(wrl|world[ _-]?radio[ _-]?league)[^/]*\.exe$`), url: "https://app.worldradioleague.com/integration", kits: []string{"POTA", "SOTA"}},
-	{id: "potacat", name: "POTACAT", desc: "POTA and SOTA spots that tune your radio. Needs 64-bit Windows", group: "Logging", shortcut: `^potacat\b`, globs: []string{`POTACAT\POTACAT.exe`}, files: regexp.MustCompile(`^potacat(-portable-[\d.]+)?\.exe$`), url: "https://github.com/Waffleslop/POTACAT/releases/latest"},
+	{id: "potacat", name: "POTACAT", desc: "POTA spots that tune your radio. Needs 64-bit Windows", group: "Logging", shortcut: `^potacat\b`, globs: []string{`POTACAT\POTACAT.exe`}, files: regexp.MustCompile(`^potacat(-portable-[\d.]+)?\.exe$`), url: "https://github.com/Waffleslop/POTACAT/releases/latest"},
 	{id: "tqsl", name: "TQSL", desc: "Signs and uploads your log to Logbook of the World", group: "Logging", shortcut: `^(tqsl|trusted ?qsl)\b`, globs: []string{`TrustedQSL\tqsl.exe`}, exe: "tqsl.exe", url: "https://www.arrl.org/tqsl-download"},
 	{id: "gridtracker", name: "GridTracker 2", desc: "Live map of FT8 and JS8 stations", group: "Logging", shortcut: `^gridtracker`, globs: []string{`GridTracker2\GridTracker2.exe`}, exe: "gridtracker2.exe", url: "https://gridtracker.org/"},
 
@@ -60,7 +60,7 @@ var catalogue = []known{
 	{id: "gpredict", name: "Gpredict", desc: "Tracks satellites and the space station. Its Windows version is from 2019", group: "Receivers", shortcut: `^gpredict\b`, globs: []string{`gpredict*\gpredict.exe`}, exe: "gpredict.exe", url: "https://sourceforge.net/projects/gpredict/files/Gpredict/2.3.37/"},
 
 	// Shown only when they are on this PC.
-	{id: "hamrs", name: "HAMRS", desc: "Portable logging for POTA and SOTA", group: "Logging", shortcut: `^hamrs\b`, exe: "hamrs.exe", extra: true},
+	{id: "hamrs", name: "HAMRS", desc: "Portable logging for POTA", group: "Logging", shortcut: `^hamrs\b`, exe: "hamrs.exe", extra: true},
 	{id: "hrd", name: "Ham Radio Deluxe", desc: "Rig control and logbook", group: "Logging", shortcut: `^(ham radio deluxe|hrd (rig|logbook))`, exe: "hamradiodeluxe.exe", extra: true},
 	{id: "log4om", name: "Log4OM", desc: "Logbook", group: "Logging", shortcut: `^log4om`, exe: "log4om2.exe", extra: true},
 	{id: "aclog", name: "N3FJP Amateur Contact Log", desc: "Logbook", group: "Logging", shortcut: `^(n3fjp|amateur contact log|ac ?log)\b`, exe: "aclog.exe", extra: true},

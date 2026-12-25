@@ -162,7 +162,6 @@ func (s *server) handler() http.Handler {
 	m.HandleFunc("GET /api/radar/saved", s.free(func(r *http.Request) (any, error) { return s.feeds.radarSaved(), nil }))
 	m.HandleFunc("GET /api/radar/tile/{at}/{z}/{x}/{y}", s.feeds.radarTile)
 	m.HandleFunc("GET /api/spots/pota", feed("pota", time.Minute, s.feeds.pota))
-	m.HandleFunc("GET /api/spots/sota", feed("sota", time.Minute, s.feeds.sota))
 	m.HandleFunc("GET /api/calls", s.free(func(r *http.Request) (any, error) { return s.calls.view(), nil }))
 	m.HandleFunc("GET /api/calls/find", s.free(func(r *http.Request) (any, error) { return s.calls.lookup(r.URL.Query().Get("q")) }))
 	m.HandleFunc("POST /api/calls/get", s.free(func(r *http.Request) (any, error) {

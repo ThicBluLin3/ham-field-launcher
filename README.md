@@ -4,7 +4,7 @@
 
 > **Downloads and updates are paused (2026-12-25).** Windows Defender reported version 0.5.1 as a Trojan. It looks like a false alarm, but that is not confirmed. Please do not run 0.5.1 until this notice is gone.
 
-One window for ham radio in the field on Windows, made for RACES, POTA and SOTA.
+One window for ham radio in the field on Windows, made for RACES and POTA.
 
 - Getting started page: three questions give a new ham an ordered plan, with one-press installs
 - USB GPS for your grid square and a clock check without internet
@@ -14,7 +14,7 @@ One window for ham radio in the field on Windows, made for RACES, POTA and SOTA.
 - Radio setup page: choose a radio and sound interface, and get the cable, menu settings, sound and push-to-talk steps for that pair
 - Finds the ham programs on the PC and starts them, one at a time or as a kit
 - UTC and local time, National Weather Service forecast, alerts and radar, band conditions
-- Live map of POTA and SOTA stations
+- Live map of POTA stations
 - Callsign lookup for US amateur and GMRS licenses, with FCC lists saved for offline use
 - ICS-309 net log, contact log with ADIF export, checklists, frequencies, grid tools
 - Checks programs for updates every two weeks, and keeps itself up to date

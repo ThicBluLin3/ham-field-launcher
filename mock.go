@@ -8,8 +8,7 @@ import "os"
 func init() {
 	b := os.Getenv("HFL_MOCK")
 	nwsBase, swpcBase, solarURL = b, b, b+"/solar.xml"
-	potaURL, sotaURL = b+"/pota", b+"/sota"
-	summits = b + "/summits/"
+	potaURL = b + "/pota"
 	sfBase, gitlabBase, githubBase = b, b, b
 	radarBase = b
 	parksURL = b + "/parks.csv"

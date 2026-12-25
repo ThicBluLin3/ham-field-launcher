@@ -14,6 +14,6 @@ export const weatherRadio = ["162.400", "162.425", "162.450", "162.475", "162.50
 export const timeStations = "WWV and WWVH on 2.5, 5, 10 and 15 MHz, and WWV on 20 MHz. The tone at the start of each minute sets a watch or PC clock by ear.";
 export const bandGuide = [
   ["160 m and 80 m", "Local, short range", "Regional, up to about 1,000 miles"], ["60 m and 40 m", "Regional, up to about 500 miles. Best daytime choice for in-state traffic with a low antenna.", "Long distance"],
-  ["30 m", "Regional and beyond", "Long distance, may fade late"], ["20 m", "Long distance. The usual first choice for POTA and SOTA.", "Often closes after dark when the sun is quiet"],
+  ["30 m", "Regional and beyond", "Long distance, may fade late"], ["20 m", "Long distance. The usual first choice for POTA.", "Often closes after dark when the sun is quiet"],
   ["17 m and 15 m", "Long distance when solar flux is up", "Usually closed"], ["12 m and 10 m", "Long distance when solar flux is high", "Closed, except nearby stations"], ["2 m and 70 cm", "Line of sight. Height matters most.", "Line of sight"],
 ];

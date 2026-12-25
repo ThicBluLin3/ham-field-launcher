@@ -93,7 +93,7 @@ func adif(qs []QSO) []byte {
 				field("SIG", "POTA")
 				field("SIG_INFO", q.TheirRef)
 			}
-		case "SOTA":
+		case "SOTA": // logged with a version before 0.6.0
 			field("MY_SOTA_REF", q.MyRef)
 			field("SOTA_REF", q.TheirRef)
 		}

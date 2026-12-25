@@ -8,9 +8,9 @@ import { frequencies, phone, weatherRadio, timeStations, bandGuide } from "./ref
 const $ = (s, el = document) => el.querySelector(s);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const page = $("#page"), dlg = $("#dlg");
-const KITS = ["RACES", "POTA", "SOTA"];
+const KITS = ["RACES", "POTA"];
 const MODES = ["SSB", "CW", "FT8", "FT4", "FM", "AM", "JS8", "PSK31", "RTTY", "OLIVIA", "C4FM", "DMR", "DSTAR"];
-let S, programs = [], tab = "launch", spotKind = "both", spotBand = "", spotMode = "", spotWho = "", editQSO = null, editNet = null, prefill = null;
+let S, programs = [], tab = "launch", spotBand = "", spotMode = "", spotWho = "", editQSO = null, editNet = null, prefill = null;
 const feed = {};
 
 async function api(url, body) {
@@ -397,24 +397,23 @@ let map = null, picked = null, spotList = [];
 function spotsPage() {
   const h = here(), opt = (l, v, all) => `<option value="">${all}</option>` + l.map(x => `<option ${x === v ? "selected" : ""}>${x}</option>`).join("");
   picked = null;
-  page.innerHTML = `<h1>Stations on the air</h1><div class="row" style="margin-bottom:12px">
-  <label>Program<select id="k">${[["both", "POTA and SOTA"], ["pota", "POTA"], ["sota", "SOTA"]].map(([v, n]) => `<option value="${v}" ${v === spotKind ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+  page.innerHTML = `<h1>Stations on the air in parks</h1><div class="row" style="margin-bottom:12px">
   <label>Band<select id="b">${opt(bandNames, spotBand, "All bands")}</select></label><label>Mode<select id="m">${opt(["SSB", "CW", "FT8", "FT4", "FM"], spotMode, "All modes")}</select></label>
   <label>Spotted by<select id="who"><option value="">Anyone</option><option value="self" ${spotWho ? "selected" : ""}>The operator</option></select></label><button class="btn" id="re">Update</button></div>
   <div id="note"></div>
   <div class="map"><canvas id="map" tabindex="0" aria-label="Map of stations. The same stations are listed below."></canvas>
   <div class="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button></div>
   <div class="tools"><button class="btn" id="fit">Show all</button>${h ? `<button class="btn" id="me">Near me</button>` : ""}<label class="check"><input type="checkbox" id="night" ${mapShow.night ? "checked" : ""}>Night</label><label class="check"><input type="checkbox" id="grid" ${mapShow.grid ? "checked" : ""}>Grid squares</label></div><div id="card" hidden></div></div>
-  <p class="small dim legend"><i class="dot pota"></i>POTA <i class="dot sota"></i>SOTA <i class="dot ring"></i>Ringed: the operator spotted themselves. Pins mark the park or summit, not the operator's exact position.</p>
-  <div id="spots"></div><p><button class="link" data-url="https://pota.app/">Open pota.app to spot yourself</button> <button class="link" data-url="https://sotawatch.sota.org.uk/">Open SOTAwatch</button></p>`;
+  <p class="small dim legend"><i class="dot pota"></i>POTA <i class="dot ring"></i>Ringed: the operator spotted themselves. Pins mark the park, not the operator's exact position.</p>
+  <div id="spots"></div><p><button class="link" data-url="https://pota.app/">Open pota.app to spot yourself</button></p>`;
   map = new SpotMap($("#map"), mapView, { night: () => mapShow.night, grid: () => mapShow.grid, pick: showCard });
-  on("#k", "change", e => { spotKind = e.target.value; showSpots(); refreshSpots(); }); on("#b", "change", e => { spotBand = e.target.value; showSpots(); }); on("#m", "change", e => { spotMode = e.target.value; showSpots(); }); on("#who", "change", e => { spotWho = e.target.value; showSpots(); });
+  on("#b", "change", e => { spotBand = e.target.value; showSpots(); }); on("#m", "change", e => { spotMode = e.target.value; showSpots(); }); on("#who", "change", e => { spotWho = e.target.value; showSpots(); });
   on("#re", "click", refreshSpots); on("[data-url]", "click", e => api("open", { url: e.target.dataset.url }));
   on("#zin", "click", () => map.zoom(1.7)); on("#zout", "click", () => map.zoom(1 / 1.7)); on("#fit", "click", () => map.fitAll()); on("#me", "click", () => { Object.assign(mapView, { k: 0 }); map.go(h); });
   for (const n of ["night", "grid"]) on("#" + n, "change", e => { mapShow[n] = e.target.checked; map.draw(); });
   showSpots(); refreshSpots();
 }
-const spotKinds = () => spotKind === "both" ? ["pota", "sota"] : [spotKind];
+const spotKinds = () => ["pota"];
 function logSpot(s) { prefill = { call: s.call, freq: s.freq ? String(+s.freq.toFixed(4)) : "", mode: /^[UL]SB$/.test(s.mode) ? "SSB" : s.mode, theirRef: s.ref }; go("contacts"); }
 const mhz = s => s.freq ? s.freq.toFixed(4).replace(/0$/, "") : "";
 const away = s => { const h = here(); if (!h || s.lat == null) return ""; const p = path(h, s); return Math.round(p.km * .621371) + " mi, " + Math.round(p.deg) % 360 + "°"; };
@@ -530,25 +529,25 @@ function contactsPage() {
   const v = e || { freq: last?.freq || "", mode: last?.mode || "SSB", call: "", theirRef: "", notes: "", ...prefill }; prefill = null;
   if (!e) { v.sent = report(v.mode); v.rcvd = report(v.mode); }
   const n = q.entries.filter(x => x.myRef === q.myRef && uday(new Date(x.time)) === today);
-  const need = { POTA: 10, SOTA: 4 }[q.program], count = q.program === "SOTA" ? new Set(n.map(x => x.call)).size : new Set(n.map(x => [x.call, x.band, x.mode].join())).size;
+  const need = { POTA: 10 }[q.program], count = new Set(n.map(x => [x.call, x.band, x.mode].join())).size;
   const days = [...new Map(q.entries.map(x => [x.myRef + "|" + uday(new Date(x.time)), x])).keys()];
   const modes = MODES.includes(v.mode) ? MODES : [v.mode, ...MODES];
   page.innerHTML = `<h1>Contacts</h1>
-  <div class="panel"><form id="head" class="row"><label style="width:130px">Program<select name="program">${[["POTA", "POTA"], ["SOTA", "SOTA"], ["", "Neither"]].map(([a, b]) => `<option value="${a}" ${q.program === a ? "selected" : ""}>${b}</option>`).join("")}</select></label>
-  <label style="width:190px">${q.program === "SOTA" ? "Your summit" : q.program === "POTA" ? "Your park" : "Your location"}<input class="up" name="myRef" value="${esc(q.myRef)}" placeholder="${q.program === "SOTA" ? "W4G/NG-001" : q.program === "POTA" ? "US-0005" : ""}"></label>${q.program === "POTA" ? `<button type="button" class="btn" id="findpark">Find a park</button>` : ""}
+  <div class="panel"><form id="head" class="row"><label style="width:130px">Program<select name="program">${[["POTA", "POTA"], ["", "None"]].map(([a, b]) => `<option value="${a}" ${q.program === a ? "selected" : ""}>${b}</option>`).join("")}</select></label>
+  <label style="width:190px">${q.program === "POTA" ? "Your park" : "Your location"}<input class="up" name="myRef" value="${esc(q.myRef)}" placeholder="${q.program === "POTA" ? "US-0005" : ""}"></label>${q.program === "POTA" ? `<button type="button" class="btn" id="findpark">Find a park</button>` : ""}
   <p class="grow" style="margin:0 0 6px"><b>${count} today${q.myRef ? " at " + esc(q.myRef) : ""}.</b> ${!need || !q.myRef ? "" : count >= need ? `Past the ${need} needed for ${q.program}.` : `${need - count} more to reach ${need} for ${q.program}.`}</p></form></div>
   <form id="qso" class="panel"><div class="row">
   <label style="width:150px">Callsign<input class="up" name="call" value="${esc(v.call)}" required autocomplete="off" spellcheck="false"></label>
   <label style="width:110px">MHz<input name="freq" value="${esc(v.freq)}" inputmode="decimal" placeholder="14.285" required></label>
   <label style="width:100px">Mode<select name="mode">${modes.map(m => `<option ${m === v.mode ? "selected" : ""}>${esc(m)}</option>`).join("")}</select></label>
   <label style="width:70px">Sent<input name="sent" value="${esc(v.sent)}"></label><label style="width:70px">Rcvd<input name="rcvd" value="${esc(v.rcvd)}"></label>
-  <label style="width:130px">Their park or summit<input class="up" name="theirRef" value="${esc(v.theirRef)}"></label>
+  <label style="width:130px">Their park<input class="up" name="theirRef" value="${esc(v.theirRef)}"></label>
   <label style="flex:1;min-width:130px">Notes<input name="notes" value="${esc(v.notes)}"></label>
   ${e ? `<label style="width:190px">UTC<input name="time" type="datetime-local" step="1" value="${new Date(e.time).toISOString().slice(0, 19)}" required></label>` : ""}
   <button class="btn main">${e ? "Save changes" : "Log it"}</button>${e ? `<button type="button" class="btn" id="cancel">Cancel</button><button type="button" class="btn bad" id="del">Delete</button>` : ""}</div>
   <p id="dup" class="small" style="margin:8px 0 0">${e ? "" : "Press Enter to log. The time is stamped in UTC."}</p></form>
   ${q.entries.length ? `<div class="scroll"><table><tr><th>UTC</th><th>Callsign</th><th>MHz</th><th>Mode</th><th>Sent</th><th>Rcvd</th><th>Theirs</th><th>Mine</th><th>Notes</th><th></th></tr>${[...q.entries].reverse().map(x => `<tr><td class="n">${x.time.slice(5, 10)} ${x.time.slice(11, 16)}</td><td><b>${esc(x.call)}</b></td><td class="n">${esc(x.freq || x.band)}</td><td>${esc(x.mode)}</td><td class="n">${esc(x.sent)}</td><td class="n">${esc(x.rcvd)}</td><td>${esc(x.theirRef)}</td><td>${esc(x.myRef)}</td><td>${esc(x.notes)}</td><td><button class="link" data-e="${x.id}">Edit</button></td></tr>`).join("")}</table></div>
-  <h2>Save for upload</h2><p>Each file holds one place and one UTC day, ready for POTA, SOTA or World Radio League.</p><div class="row">${days.map(d => { const [r, t] = d.split("|"); return `<a class="btn" download href="/export/contacts.adi?ref=${encodeURIComponent(r)}&day=${t}">${esc(r || "No reference")}, ${t}</a>`; }).join("")}<button class="btn" id="new">Start a new log</button></div>` : ""}`;
+  <h2>Save for upload</h2><p>Each file holds one place and one UTC day, ready for POTA or World Radio League.</p><div class="row">${days.map(d => { const [r, t] = d.split("|"); return `<a class="btn" download href="/export/contacts.adi?ref=${encodeURIComponent(r)}&day=${t}">${esc(r || "No reference")}, ${t}</a>`; }).join("")}<button class="btn" id="new">Start a new log</button></div>` : ""}`;
   const f = $("#qso"), dup = () => {
     if (e) return; const c = f.call.value.trim().toUpperCase(), d = c && n.find(x => x.call === c && x.mode === f.mode.value && x.band.toLowerCase() === bandOf(+f.freq.value).toLowerCase());
     $("#dup").textContent = d ? `Already logged ${c} at ${d.time.slice(11, 16)} UTC on this band and mode.` : "Press Enter to log. The time is stamped in UTC."; $("#dup").className = "small" + (d ? " dup" : "");
@@ -801,7 +800,7 @@ function refPage() {
   page.innerHTML = `<h1>Frequencies</h1><h2>Your local channels</h2><p>Add your county's RACES repeaters, simplex channels and packet gateways here, or <button class="link" data-go="club">add a club's file</button>.</p>
   ${C.length ? `<div class="scroll"><table><tr><th>Name</th><th>MHz and offset</th><th>Tone</th><th>Note</th><th></th></tr>${C.map((c, i) => `<tr><td><b>${esc(c.name)}</b>${fromClub(c)}</td><td class="n">${esc(c.freq)}</td><td class="n">${esc(c.tone)}</td><td>${esc(c.note)}</td><td><button class="link" data-c="${i}">Edit</button></td></tr>`).join("")}</table></div>` : ""}<button class="btn" id="add">Add a channel</button>
   ${finders}
-  <h2>Common activity, MHz</h2>${tbl(["Band", "CW, QRP and SOTA", "FT8", "JS8", "SSB, QRP"], frequencies)}<p class="small dim">Customary spots, not assignments. Listen first.</p>
+  <h2>Common activity, MHz</h2>${tbl(["Band", "CW, QRP", "FT8", "JS8", "SSB, QRP"], frequencies)}<p class="small dim">Customary spots, not assignments. Listen first.</p>
   <h2>US phone segments, MHz</h2>${tbl(["Band", "General and up", "Notes"], phone)}
   <h2>VHF and UHF simplex</h2><p>146.520 (2 m calling), 446.000 (70 cm calling), 223.500 (1.25 m calling), 52.525 (6 m FM calling), 144.200 and 50.125 (SSB calling), 144.390 (APRS in North America).</p>
   <h2>NOAA Weather Radio</h2><p class="n" style="white-space:normal">${weatherRadio.join(", ")} MHz FM</p><h2>Time signals</h2><p>${timeStations}</p>
@@ -863,7 +862,7 @@ function setupPage() {
   <div class="row mid"><button class="btn main">Save</button><button type="button" class="link" id="guide">Open Getting started</button></div></form>
   <h2>Your data</h2><p>Logs and settings stay on this PC, in <b style="overflow-wrap:anywhere">${esc(S.dataDir)}</b>.</p><button class="btn" id="open">Open the folder</button>
   <p style="margin-top:14px">To run from a USB stick, make a folder named HamFieldData beside the launcher and start it again. Everything is then kept there.</p>
-  <h2>What goes over the internet</h2><p>Your location goes to the National Weather Service for the forecast. NOAA, hamqsl.com, the Iowa Environmental Mesonet (radar, for the area you view or save), pota.app, sota.org.uk and a time server are asked for public data. The update check asks SourceForge, GitLab, GitHub and Windows' own package service for version numbers. A callsign you look up goes to callook.info only when your saved FCC list does not have it. New launcher versions come from GitHub. Your logs are never sent.</p>
+  <h2>What goes over the internet</h2><p>Your location goes to the National Weather Service for the forecast. NOAA, hamqsl.com, the Iowa Environmental Mesonet (radar, for the area you view or save), pota.app and a time server are asked for public data. The update check asks SourceForge, GitLab, GitHub and Windows' own package service for version numbers. A callsign you look up goes to callook.info only when your saved FCC list does not have it. New launcher versions come from GitHub. Your logs are never sent.</p>
   <h2>About</h2><p><b>Let's Play Radio.</b> Ham radio made easy. Version ${esc(S.version)}. Free and open source under the GNU General Public License, version 3 or later. It comes with no warranty.</p><button class="link" data-url="https://github.com/ThicBluLin3/ham-field-launcher">Source code</button><details id="credits"><summary>License and credits</summary><pre class="small"></pre></details>`;
   on("[data-url]", "click", e => api("open", { url: e.target.dataset.url })); on("#credits", "toggle", async e => { const p = $("pre", e.target); if (!p.textContent) p.textContent = await (await fetch("credits.txt")).text(); });
   const f = $("#f");

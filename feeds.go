@@ -25,8 +25,6 @@ var (
 	swpcBase = "https://services.swpc.noaa.gov"
 	solarURL = "https://www.hamqsl.com/solarxml.php"
 	potaURL  = "https://api.pota.app/spot/activator"
-	sotaURL  = "https://api-db2.sota.org.uk/api/spots/50/all/all"
-	summits  = "https://api-db2.sota.org.uk/api/summits/"
 	ntpHosts = []string{"time.windows.com:123", "time.nist.gov:123"}
 )
 
@@ -446,86 +444,6 @@ func (f *feeds) pota() (any, error) {
 			Where: s.LocationDesc, Note: s.Comments, Lat: s.Latitude, Lon: s.Longitude, By: s.Spotter}.finish())
 	}
 	return out, nil
-}
-
-func (f *feeds) sota() (any, error) {
-	var in []struct {
-		TimeStamp, ActivatorCallsign, Callsign, SummitCode, SummitName, Mode, Comments, Type string
-		Frequency                                                                            loose
-	}
-	if err := f.fetchJSON(sotaURL, &in); err != nil {
-		return nil, err
-	}
-	var refs []string
-	for _, s := range in {
-		refs = append(refs, s.SummitCode)
-	}
-	at := f.summitPlaces(refs)
-	out := []Spot{}
-	for _, s := range in {
-		if strings.EqualFold(s.Type, "test") {
-			continue
-		}
-		x := Spot{Time: spotTime(s.TimeStamp), Call: s.ActivatorCallsign, Freq: float64(s.Frequency), Mode: strings.ToUpper(s.Mode), Ref: s.SummitCode, Name: s.SummitName, Note: s.Comments, By: s.Callsign}
-		if p, ok := at[s.SummitCode]; ok {
-			x.Lat, x.Lon = &p[0], &p[1]
-		}
-		x = x.finish()
-		x.Off = x.Off || strings.EqualFold(s.Type, "qrt")
-		out = append(out, x)
-	}
-	return out, nil
-}
-
-var summitCode = regexp.MustCompile(`^[A-Z0-9]{1,4}/[A-Z]{2}-\d{3}$`)
-
-// summitPlaces gives the position of each summit. SOTA spots do not carry one,
-// so each summit is looked up once and then kept on this PC.
-func (f *feeds) summitPlaces(refs []string) map[string][2]float64 {
-	path := filepath.Join(f.dir, "summits.json")
-	known := map[string][2]float64{}
-	loadJSON(path, &known)
-	var mu sync.Mutex
-	var wg sync.WaitGroup
-	slots := make(chan struct{}, 4)
-	stop := time.Now().Add(10 * time.Second) // the rest wait for the next minute
-	asked, added := map[string]bool{}, false
-	for _, r := range refs {
-		mu.Lock()
-		_, have := known[r]
-		mu.Unlock()
-		f.mu.Lock()
-		skip := have || asked[r] || time.Since(f.failed["summit "+r].at) < time.Hour
-		f.mu.Unlock()
-		if skip || !summitCode.MatchString(r) {
-			continue
-		}
-		asked[r] = true
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			slots <- struct{}{}
-			defer func() { <-slots }()
-			if time.Now().After(stop) {
-				return
-			}
-			var s struct{ Latitude, Longitude *loose }
-			if err := f.fetchJSON(summits+r, &s); err != nil || s.Latitude == nil || s.Longitude == nil {
-				f.mu.Lock()
-				f.failed["summit "+r] = failure{at: time.Now()}
-				f.mu.Unlock()
-				return
-			}
-			mu.Lock()
-			known[r], added = [2]float64{float64(*s.Latitude), float64(*s.Longitude)}, true
-			mu.Unlock()
-		}()
-	}
-	wg.Wait()
-	if added {
-		saveJSON(path, known)
-	}
-	return known
 }
 
 // clockOffset asks a time server how far this PC's clock is off. A positive

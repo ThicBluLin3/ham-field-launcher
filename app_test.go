@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -72,6 +73,19 @@ func TestGuard(t *testing.T) {
 		if got := try(c.m, c.u, c.c, c.h); got != c.want {
 			t.Errorf("%s %s: got %d, want %d", c.m, c.u, got, c.want)
 		}
+	}
+}
+
+func TestDropSOTA(t *testing.T) {
+	dir := t.TempDir()
+	old := []string{"Summit reference and activation zone checked", "b", "c", "d", "e", "f", "g", "h", "Alert posted on SOTAwatch", "j"}
+	mine := append(slices.Clone(old), "My own line")
+	b, _ := json.Marshal(Config{Checklists: []Checklist{{Name: "POTA", Items: []string{"a"}}, {Name: "SOTA", Items: old}, {Name: "SOTA", Items: mine}}})
+	os.WriteFile(filepath.Join(dir, "settings.json"), b, 0o644)
+	os.WriteFile(filepath.Join(dir, "contacts.json"), []byte(`{"program":"SOTA","myRef":"W0C/FR-001","entries":[{"id":"1","call":"N0ABC","program":"SOTA"}]}`), 0o644)
+	s, err := openStore(dir)
+	if err != nil || len(s.Conf.Checklists) != 2 || len(s.Conf.Checklists[1].Items) != 11 || s.QSOs.Program != "" || s.QSOs.MyRef != "" || len(s.QSOs.Entries) != 1 {
+		t.Errorf("%+v %+v %v", s.Conf.Checklists, s.QSOs, err)
 	}
 }
 
@@ -397,41 +411,21 @@ func TestUpdateMode(t *testing.T) {
 }
 
 func TestSpotPlaces(t *testing.T) {
-	asked := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/pota":
 			w.Write([]byte(`[{"activator":"JK2CNV/2","spotter":"JK2CNV","frequency":"7074","mode":"FT8","comments":"QRT","spotTime":"2026-12-25T07:00:00","latitude":35.1,"longitude":137.2},
 				{"activator":"W8LR","spotter":"N6TV-#","frequency":"14285","mode":"SSB","comments":"","spotTime":"2026-12-25T07:00:00","latitude":0,"longitude":0}]`))
-		case "/sota":
-			w.Write([]byte(`[{"activatorCallsign":"N0ABC/P","callsign":"n0abc","summitCode":"W0C/FR-001","frequency":14.062,"mode":"cw","timeStamp":"2026-12-25T07:00:00Z"},
-				{"activatorCallsign":"K1X","callsign":"W1Y","summitCode":"W1/XX-999","frequency":"7.03","mode":"cw","type":"QRT","timeStamp":"2026-12-25T07:00:00Z"}]`))
-		case "/summits/W0C/FR-001":
-			asked++
-			w.Write([]byte(`{"summitCode":"W0C/FR-001","latitude":"38.84","longitude":-105.04}`))
-		default:
-			asked++
-			w.WriteHeader(404)
 		}
 	}))
 	defer srv.Close()
-	defer func(a, b, c string) { potaURL, sotaURL, summits = a, b, c }(potaURL, sotaURL, summits)
-	potaURL, sotaURL, summits = srv.URL+"/pota", srv.URL+"/sota", srv.URL+"/summits/"
+	defer func(o string) { potaURL = o }(potaURL)
+	potaURL = srv.URL + "/pota"
 	f := newFeeds(t.TempDir())
 	v, err := f.pota()
 	p := v.([]Spot)
 	if err != nil || !p[0].Self || !p[0].Off || p[0].Lat == nil || p[1].Self || p[1].Off || p[1].Lat != nil {
 		t.Errorf("%+v %v", p, err)
-	}
-	for range 2 {
-		v, err = f.sota()
-	}
-	s := v.([]Spot)
-	if err != nil || !s[0].Self || s[0].Lat == nil || *s[0].Lat != 38.84 || *s[0].Lon != -105.04 || s[1].Lat != nil || !s[1].Off || s[1].Self {
-		t.Errorf("%+v %v", s, err)
-	}
-	if asked != 2 {
-		t.Errorf("summits were looked up %d times, want once each", asked)
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 )
@@ -111,7 +112,7 @@ type QSO struct {
 }
 
 type QSOLog struct {
-	Program string `json:"program"` // POTA, SOTA or empty
+	Program string `json:"program"` // POTA or empty
 	MyRef   string `json:"myRef"`
 	Entries []QSO  `json:"entries"`
 }
@@ -135,6 +136,7 @@ func openStore(dir string) (*Store, error) {
 	if s.Conf.Checklists == nil {
 		s.Conf.Checklists = defaultChecklists()
 	}
+	s.dropSOTA()
 	if s.Net.Entries == nil {
 		s.Net.Entries = []NetEntry{}
 	}
@@ -148,6 +150,18 @@ func openStore(dir string) (*Store, error) {
 		s.Conf.Settings.Updates = "manual"
 	}
 	return s, nil
+}
+
+// dropSOTA tidies up after versions before 0.6.0, which also covered Summits on
+// the Air. It removes their starter checklist unless the user changed it.
+// Contacts that were already logged stay.
+func (s *Store) dropSOTA() {
+	s.Conf.Checklists = slices.DeleteFunc(s.Conf.Checklists, func(l Checklist) bool {
+		return l.Name == "SOTA" && l.Club == "" && len(l.Items) == 10 && l.Items[0] == "Summit reference and activation zone checked" && l.Items[8] == "Alert posted on SOTAwatch"
+	})
+	if s.QSOs.Program == "SOTA" {
+		s.QSOs.Program, s.QSOs.MyRef = "", ""
+	}
 }
 
 // loadJSON reads a file, and falls back to its previous copy when a power cut
@@ -215,6 +229,5 @@ func defaultChecklists() []Checklist {
 	return []Checklist{
 		mk("RACES", "Activation confirmed by the served agency or EC", "ID badge and vest", "Radio, mic, spare handheld", "Antennas, coax, adapters", "Batteries charged, power supply, fuses", "Laptop charged, USB cables, sound interface", "PC clock checked", "ICS-213, ICS-214 and ICS-309 forms, pens", "Local frequency list loaded", "Winlink and flmsg message tested before leaving", "Water, food, medication, weather gear", "Check in with net control"),
 		mk("POTA", "Park reference checked on pota.app", "Park open, permit and hours checked", "Radio, mic or key", "Antenna, mast, coax, ground stakes", "Battery charged", "Laptop charged, clock checked", "Activation scheduled or spotted", "Paper log as backup", "Water, sun and bug protection", "Site left clean"),
-		mk("SOTA", "Summit reference and activation zone checked", "Weather and lightning risk checked", "Route and turn-around time left with someone", "Radio, mic or key", "Antenna, mast, guy lines", "Battery charged, spare handheld battery", "Phone, map, headlamp, first aid", "Water, food, layers", "Alert posted on SOTAwatch", "Operating from battery, not a vehicle"),
 	}
 }

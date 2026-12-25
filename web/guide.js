@@ -4,7 +4,6 @@ export const uses = [
   ["local", "Talk on local repeaters and nets", "Everyday conversation around town"],
   ["digital", "Try digital modes like FT8", "Long distances with little power, using the PC"],
   ["pota", "Take a radio to parks (POTA)", "Make contacts from state and national parks"],
-  ["sota", "Take a radio up summits (SOTA)", "Make contacts from hilltops and mountains"],
   ["races", "Help in emergencies (RACES, ARES)", "Pass messages for local agencies"],
   ["winlink", "Send email by radio (Winlink)", "Works when the internet is down"],
 ];
@@ -29,7 +28,7 @@ export function plan({ license, uses: want = [], radio }) {
   step("me", ham || license === "gmrs" ? "Enter your callsign and location" : "Enter your location", [
     "The launcher uses your location for weather, radar, sunrise and distances. A grid square is a short code for where you are, and Setup can work it out for you." + (license === "none" ? " Leave the callsign empty until you have one." : "")], { page: "setup", press: "Open Setup", auto: true });
   if (license === "gmrs") step("gmrs", "Know what your GMRS license covers", [
-    "GMRS is for voice between you, your family and other licensees, on its own channels and repeaters. It does not cover the amateur bands, so FT8, POTA, SOTA and Winlink need an amateur license as well.",
+    "GMRS is for voice between you, your family and other licensees, on its own channels and repeaters. It does not cover the amateur bands, so FT8, POTA and Winlink need an amateur license as well.",
     "The Technician exam is the usual next step, and you keep your GMRS license."],
     { links: [link("GMRS rules at the FCC", "https://www.fcc.gov/general/general-mobile-radio-service-gmrs"), link("How to get a Technician license", "https://www.arrl.org/getting-your-technician-license")] });
   if (license === "tech" && (hf || hfNeeded(want))) step("limits", "Know where a Technician can transmit", [
@@ -80,16 +79,14 @@ export function plan({ license, uses: want = [], radio }) {
   }
   if (w("pota")) step("pota", "Get ready for your first park", ["Make a free account at pota.app and answer stations in parks from home first. The Spots page shows who is on now.", "To activate a park, you need 10 contacts in one UTC day, with you and all your equipment inside the park on public property. Afterward, upload your log to pota.app."],
     { page: "spots", press: "Open Spots", links: [link("POTA account", "https://pota.app/"), link("POTA rules", "https://docs.pota.app/docs/rules.html")] });
-  if (w("sota")) step("sota", "Get ready for your first summit", ["Look up a listed summit near you, and check its access and the weather. You need at least 4 contacts for an activation. Operate from batteries, away from your car.", vhf ? "A handheld can be enough near a city, using 146.520 MHz FM." : "Many summits are worked with a small HF radio or a handheld."],
-    { page: "lists", press: "Open Checklists", links: [link("About SOTA", "https://www.sota.org.uk/")] });
-  if (w("pota") || w("sota") || w("digital")) {
+  if (w("pota") || w("digital")) {
     step("log", "Log a practice contact", ["The Contacts page keeps your log without internet, and exports the ADIF file that POTA and most logbooks accept."], { page: "contacts", press: "Open Contacts", auto: true });
     step("wrl", "Add an online logbook, if you want one", ["World Radio League Desktop keeps your contacts online as well, and can collect them from WSJT-X. You can skip this."], { program: "wrl", optional: true });
   }
   if (w("local")) step("net", license === "none" ? "Listen to a local net" : "Check in to a local net", ["A net is a scheduled on-air meeting, and most welcome newcomers. Find the day and time from a local club. " + (license === "none" ? "Listen now, and you will know how it goes when your license arrives." : "Listen first. When net control asks for check-ins, give your callsign, name and town.")], { links: [link("Find a club", "https://www.arrl.org/find-a-club")] });
   return out;
 }
-const hfNeeded = want => want.some(k => ["digital", "pota", "sota"].includes(k));
+const hfNeeded = want => want.some(k => ["digital", "pota"].includes(k));
 
 // Whether a step that watches itself is done.
 export function autoDone(s, { settings, channels, contacts, programs }) {
