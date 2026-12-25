@@ -1,6 +1,6 @@
 {
- "version": "0.4.0",
+ "version": "0.5.0",
  "file": "HamFieldLauncher.exe.gz",
- "sha256": "c5c00650719f953fb2083bcfac02d38220898412751396ffb10ad5cb5ef52306",
- "notes": "Adds a live map of POTA and SOTA stations, and the launcher now updates itself."
+ "sha256": "c176b98c019ea4be439138765234d20b037fa784e6ad5f1a24e3700c304e449f",
+ "notes": "Adds weather radar to the Weather page, and county lines when you zoom in on a map."
 }

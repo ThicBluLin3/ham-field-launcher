@@ -478,3 +478,46 @@ func TestSelfUpdate(t *testing.T) {
 		t.Error("installed the same update twice")
 	}
 }
+
+func TestRadar(t *testing.T) {
+	hits, up := 0, true
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !up {
+			w.WriteHeader(503)
+		} else if strings.HasSuffix(r.URL.Path, "n0q_0.json") {
+			w.Write([]byte(`{"meta":{"vcp":null,"product":"N0Q","site":"USCOMP","valid":"2026-12-25T09:05:00Z","radar_quorum":"144/147"}}`))
+		} else if r.URL.Path == "/c/tile.py/1.0.0/ridge::USCOMP-N0Q-202612250905/5/8/12.png" {
+			hits++
+			w.Write([]byte("\x89PNG tile"))
+		} else {
+			w.Write([]byte("<html>"))
+		}
+	}))
+	defer srv.Close()
+	defer func(o string) { radarBase = o }(radarBase)
+	radarBase = srv.URL
+	s, call := newTest(t)
+	os.MkdirAll(filepath.Join(s.feeds.dir, "radar", "202612250500"), 0o755)
+	if _, b := call("GET", "/api/radar/info", ""); !strings.Contains(b, "2026-12-25T09:05:00Z") {
+		t.Error(b)
+	}
+	get := func(p string) int { c, _ := call("GET", "/api/radar/tile/"+p, ""); return c }
+	if get("202612250905/5/8/12") != 200 || get("202612250905/5/8/12") != 200 || hits != 1 {
+		t.Errorf("tile was loaded %d times", hits)
+	}
+	for _, p := range []string{"202612250903/5/8/12", "202612250905/9/8/12", "202612250905/5/32/12", "202612250905/5/-1/12", "x/5/8/12"} {
+		if get(p) != 400 {
+			t.Errorf("accepted %s", p)
+		}
+	}
+	if get("202612250905/5/9/12") != 502 {
+		t.Error("kept a page that is not a picture")
+	}
+	up = false
+	if get("202612250905/5/8/12") != 200 {
+		t.Error("the saved picture is not used offline")
+	}
+	if _, b := call("GET", "/api/radar/saved", ""); strings.TrimSpace(b) != `["202612250905"]` {
+		t.Errorf("saved: %s", b)
+	}
+}

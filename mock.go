@@ -11,6 +11,7 @@ func init() {
 	potaURL, sotaURL = b+"/pota", b+"/sota"
 	summits = b + "/summits/"
 	sfBase, gitlabBase, githubBase = b, b, b
+	radarBase = b
 	selfBase = b + "/self/"
 	ntpHosts = nil
 }

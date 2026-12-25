@@ -5,12 +5,18 @@ const mx = lon => (lon + 180) / 360;
 const my = lat => { const s = Math.sin(Math.max(-85, Math.min(85, lat)) * Math.PI / 180); return .5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI); };
 const lonOf = x => x * 360 - 180, latOf = y => Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180 / Math.PI;
 const MIN = 256, MAX = 256 * 2 ** 11;
-let shapes;
+let shapes, counties, asked = false;
+
+const trace = (path, f, close, unit = 100) => { let x = 0, y = 0; for (let i = 0; i < f.length; i += 2) { x += f[i]; y += f[i + 1]; path[i ? "lineTo" : "moveTo"](mx(x / unit), my(y / unit)); } if (close) path.closePath(); };
+// County lines are only fetched once someone zooms in far enough to see them.
+async function loadCounties() {
+  const d = await (await fetch("counties.json")).json(), lines = new Path2D(); d.lines.forEach(f => trace(lines, f, false, 500));
+  counties = { lines, names: d.names.map(r => ({ t: r[0], x: mx(r[1]), y: my(r[2]) })) };
+}
 
 async function loadShapes() {
   if (shapes) return shapes;
   const d = await (await fetch("mapdata.json")).json();
-  const trace = (path, f, close) => { let x = 0, y = 0; for (let i = 0; i < f.length; i += 2) { x += f[i]; y += f[i + 1]; path[i ? "lineTo" : "moveTo"](mx(x / 100), my(y / 100)); } if (close) path.closePath(); };
   const land = new Path2D(), lines = new Path2D();
   d.land.forEach(f => trace(land, f, true)); d.lines.forEach(f => trace(lines, f));
   const at = r => ({ t: r[0], x: mx(r[1]), y: my(r[2]), size: r[3] });
@@ -44,7 +50,7 @@ export class SpotMap {
     Object.assign(this.v, { x: (x0 + x1) / 2, y: (y0 + y1) / 2, k: Math.min(256 * 2 ** 6, .82 * Math.min(this.w / Math.max(x1 - x0, 1e-5), this.h / Math.max(y1 - y0, 1e-5))) }); this.draw();
   }
   fitAll() { this.fit(this.spots); }
-  go(s) { Object.assign(this.v, { x: mx(s.lon), y: my(s.lat), k: Math.max(this.v.k, 256 * 2 ** 5) }); this.draw(); }
+  go(s, level = 5) { Object.assign(this.v, { x: mx(s.lon), y: my(s.lat), k: Math.max(this.v.k || 0, 256 * 2 ** level) }); this.draw(); }
 
   draw() { if (!this.wait) this.wait = requestAnimationFrame(() => { this.wait = 0; if (this.c.isConnected && this.w) this.paint(); }); }
   paint() {
@@ -52,14 +58,21 @@ export class SpotMap {
     const { g, v, w, h, d } = this, css = getComputedStyle(this.c), col = n => css.getPropertyValue(n).trim(), z = Math.log2(v.k / 256);
     g.setTransform(d, 0, 0, d, 0, 0); g.fillStyle = col("--sea"); g.fillRect(0, 0, w, h);
     const world = f => { for (const o of [-1, 0, 1]) { const x = w / 2 + (o - v.x) * v.k; if (x > w || x + v.k < 0) continue; g.save(); g.translate(x, h / 2 - v.y * v.k); g.scale(v.k, v.k); f(); g.restore(); } };
-    if (shapes) world(() => { g.fillStyle = col("--land"); g.fill(shapes.land, "evenodd"); g.strokeStyle = col("--border"); g.lineWidth = 1 / v.k; g.stroke(shapes.land); if (z > 2) { g.lineWidth = .8 / v.k; g.stroke(shapes.lines); } });
-    if (this.o.night()) this.night(world, col("--shade"));
-    if (this.o.grid()) this.grid(z, col("--dim"));
+    if (shapes) world(() => { g.fillStyle = col("--land"); g.fill(shapes.land, "evenodd"); });
+    this.over?.(g);
+    const near = z > 5.8; if (near && !asked) { asked = true; loadCounties().then(() => this.draw(), () => { asked = false; }); }
+    if (shapes) world(() => {
+      g.strokeStyle = col("--border"); if (near && counties) { g.globalAlpha = .55; g.lineWidth = .7 / v.k; g.stroke(counties.lines); g.globalAlpha = 1; }
+      g.lineWidth = 1 / v.k; g.stroke(shapes.land); if (z > 2) { g.lineWidth = (near ? 1.8 : .8) / v.k; g.stroke(shapes.lines); }
+    });
+    if (this.o.night?.()) this.night(world, col("--shade"));
+    if (this.o.grid?.()) this.grid(z, col("--dim"));
     g.textAlign = "center"; g.textBaseline = "middle"; g.font = "600 12px 'Segoe UI',sans-serif"; g.fillStyle = col("--dim");
     if (shapes) {
       const put = l => l.forEach(n => { const [x, y] = this.px(n); if (x > -40 && y > -10 && x < w + 40 && y < h + 10) g.fillText(n.t, x, y); });
-      put(shapes.names.filter(n => Math.sqrt(n.size) * v.k / 360 > n.t.length * 6.5 && !(z > 3.4 && n.t.startsWith("United States of")))); if (z > 3.4) put(shapes.states);
+      put(shapes.names.filter(n => Math.sqrt(n.size) * v.k / 360 > n.t.length * 6.5 && !(z > 3.4 && n.t.startsWith("United States of")))); if (z > 3.4 && z < 7.2) put(shapes.states);
     }
+    if (z >= 7.2 && counties) { g.font = "11px 'Segoe UI',sans-serif"; counties.names.forEach(n => { const [x, y] = this.px(n); if (x > -40 && y > -10 && x < w + 40 && y < h + 10) g.fillText(n.t, x, y); }); }
     this.pins(col, z);
   }
   night(world, color) {
@@ -115,7 +128,7 @@ export class SpotMap {
     c.addEventListener("keydown", e => { const s = 60 / this.v.k, k = { ArrowLeft: [-s, 0], ArrowRight: [s, 0], ArrowUp: [0, -s], ArrowDown: [0, s] }[e.key]; if (k) { this.v.x += k[0]; this.v.y += k[1]; this.draw(); } else if (e.key === "+" || e.key === "=") this.zoom(1.5); else if (e.key === "-") this.zoom(1 / 1.5); else return; e.preventDefault(); });
   }
   click(q) {
-    if (!q) return this.o.pick([]);
+    if (!this.o.pick) return; if (!q) return this.o.pick([]);
     const wide = Math.max(...q.of.map(p => Math.hypot(p.x - q.of[0].x, p.y - q.of[0].y)));
     if (wide * MAX > 20 && q.of.length > 1 && this.v.k < MAX / 2) this.fit(q.of); else this.o.pick(q.of.map(p => p.s));
   }

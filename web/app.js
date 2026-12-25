@@ -1,5 +1,6 @@
 import { gridToLatLon, latLonToGrid, path, sun, isDay, bandOf, bandNames, reportRow } from "./calc.js";
 import { SpotMap } from "./map.js";
+import { RadarMap, stamp } from "./radar.js";
 import { frequencies, phone, weatherRadio, timeStations, bandGuide } from "./reference.js";
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -283,18 +284,76 @@ function editProgram(p, from) {
 function weatherPage() {
   const f = feed.weather, w = f?.data;
   if (!here()) { page.innerHTML = `<h1>Weather</h1><p>Set your grid square or location and the National Weather Service forecast will show here.</p><button class="btn main" id="set">Set location</button>`; return on("#set", "click", () => go("setup")); }
+  if (!$("#radar")) {
+    page.innerHTML = `<div id="wx1"></div><div id="radar"></div><div id="wx2"></div>`; radarStart();
+  }
   let s = `<div class="row mid"><h1 class="grow">Weather${w?.place ? " near " + esc(w.place) : ""}</h1><button class="btn" id="re">Update</button></div>${staleNote(f, "forecast")}`;
   if (w) {
     const al = liveAlerts(), h = nowHour();
     s += al.length ? al.map(a => `<div class="panel"><h2 class="Poor">${esc(a.event)}</h2><p>${esc(a.headline)}</p><details><summary>Full text</summary><pre>${esc(a.description)}</pre><pre>${esc(a.instruction)}</pre></details></div>`).join("")
       : `<p>${f.error ? "The saved copy has no active alerts, but new ones may have been issued. Listen to NOAA Weather Radio (see Frequencies)." : "No active watches, warnings or advisories."}</p>`;
     s += thunder();
+    $("#wx1").innerHTML = s; s = "";
     if (h.length) s += `<h2>Next hours</h2><div class="scroll"><table><tr><th>Local</th><th>UTC</th><th>Temp</th><th>Wind</th><th>Rain</th><th>Sky</th></tr>${h.slice(0, 18).map(x => `<tr><td class="n">${when(x.startTime)}</td><td class="n">${uhm(new Date(x.startTime))}</td><td class="n">${x.temperature}°${esc(x.temperatureUnit)}</td><td class="n">${esc(x.windDirection)} ${esc(x.windSpeed)}</td><td class="n">${x.probabilityOfPrecipitation?.value ?? 0}%</td><td>${esc(x.shortForecast)}</td></tr>`).join("")}</table></div>`;
     s += `<h2>Coming days</h2><div class="days">${w.daily.filter(d => new Date(d.endTime) > Date.now()).map(d => `<div class="panel"><b>${esc(d.name)}, ${d.temperature}°${esc(d.temperatureUnit)}</b><p class="small">${esc(d.detailedForecast)}</p></div>`).join("")}</div>`;
     s += `<p class="small dim" style="margin-top:12px">National Weather Service ${esc(w.office)}, loaded ${age(f.fetched)}. The forecast is kept on this PC for when you are offline.</p>`;
-  }
-  page.innerHTML = s;
+    $("#wx2").innerHTML = s;
+  } else { $("#wx1").innerHTML = s; $("#wx2").innerHTML = ""; }
   on("#re", "click", async () => { await load("weather"); redraw("weather"); });
+}
+
+// ---- radar ----
+const radarView = {};
+let radar = null, radarTimer = 0, radarLoop = 0, radarTimes = [], radarSaved = [], radarPlaying = false, radarSpot = "";
+function radarStart() {
+  const h = here(), spot = h.lat + "," + h.lon; if (spot !== radarSpot) { radarView.k = 0; radarSpot = spot; }
+  radarPlaying = false; clearTimeout(radarLoop); clearTimeout(radarTimer);
+  $("#radar").innerHTML = `<h2>Radar</h2><div class="map"><canvas id="rmap" tabindex="0" aria-label="Radar map around your location"></canvas>
+  <div class="zoom"><button id="rin" aria-label="Zoom in">+</button><button id="rout" aria-label="Zoom out">−</button></div>
+  <div class="rtime" id="rtime">Loading radar</div>
+  <div class="tools"><button class="btn" id="rplay">Play last hour</button><button class="btn" id="rhome">Near me</button><span class="ramp" aria-hidden="true"></span><span class="small">Light to heavy</span></div></div><div id="rnote"></div>
+  <p class="small dim legend">National Weather Service radar for the 48 contiguous states, combined by the Iowa Environmental Mesonet. A new picture comes every 5 minutes. Radar can miss light rain and low clouds far from a radar site.</p>`;
+  const first = !radarView.k;
+  radar = new RadarMap($("#rmap"), radarView, { loaded: () => radarLabel() }); radar.set([], h);
+  const home = () => { radarView.k = 0; radar.go(h, 6.6); }; if (first) home();
+  const el = $("#radar"); on("#rin", "click", () => radar.zoom(1.7), el); on("#rout", "click", () => radar.zoom(1 / 1.7), el); on("#rhome", "click", home, el); on("#rplay", "click", radarToggle, el);
+  radarLoad();
+}
+async function radarLoad() {
+  clearTimeout(radarTimer); if (tab !== "weather" || !$("#radar")) return;
+  const f = await load("radar", "radar/info"); try { radarSaved = await api("radar/saved"); } catch { }
+  if (tab !== "weather" || !$("#radar")) return;
+  radarTimer = setTimeout(radarLoad, f.error ? 60000 : 120000);
+  if (f.data) {
+    const v = +new Date(f.data.valid), newest = stamp(new Date(v)), was = radarTimes.at(-1);
+    radarTimes = Array.from({ length: 7 }, (_, i) => stamp(new Date(v - (6 - i) * 6e5)));
+    // Offline, the newest picture that was really saved can be a little older.
+    if (f.error && !radarSaved.includes(newest) && radarSaved.length) radarTimes = [...radarSaved].slice(0, 7).reverse();
+    if (was !== radarTimes.at(-1)) radar.retry();
+    if (!radarPlaying) radar.show(radarTimes.at(-1)); if (!f.error) radar.retry();
+  }
+  radarLabel();
+}
+const radarDate = s => new Date(`${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}T${s.slice(8, 10)}:${s.slice(10, 12)}:00Z`);
+function radarLabel() {
+  const el = $("#rtime"); if (!el || !radar) return;
+  const f = feed.radar, n = $("#rnote");
+  if (!radar.at) { el.textContent = f?.error ? "No radar yet" : "Loading radar"; n.innerHTML = f?.error ? `<div class="stale">No radar picture yet: ${esc(f.error)}.</div>` : ""; return; }
+  const d = radarDate(radar.at), mins = Math.round((Date.now() - radarDate(radarTimes.at(-1))) / 6e4), st = radar.w ? radar.state(radar.at) : { done: true, bad: 0, all: 0 };
+  el.innerHTML = `<b>${when(d)}</b> local, ${uhm(d)} UTC${st.done ? "" : " (loading)"}`; el.classList.toggle("old", mins > 20);
+  n.innerHTML = (mins > 20 ? `<div class="stale"><b>This radar is ${mins < 120 ? mins + " minutes" : Math.round(mins / 60) + " hours"} old.</b> Storms have moved since then. Watch the sky and listen to NOAA Weather Radio.</div>` : "") +
+    (st.done && st.bad ? `<div class="stale">Part of this map has no radar picture${f?.error ? " saved" : ""}, so a clear area may not be clear.</div>` : "");
+}
+function radarToggle() {
+  radarPlaying = !radarPlaying; $("#rplay").textContent = radarPlaying ? "Stop" : "Play last hour"; clearTimeout(radarLoop);
+  if (!radarPlaying) { if (radarTimes.length) radar.show(radarTimes.at(-1)); return radarLabel(); }
+  let i = 0;
+  const step = () => {
+    if (!radarPlaying || tab !== "weather" || !$("#rmap")) { radarPlaying = false; return; }
+    const at = radarTimes[i % radarTimes.length], st = at && radar.state(at); if (!at || !st.done) { radarLoop = setTimeout(step, 150); return; }
+    radar.show(at); radarLabel(); i++; const next = radarTimes[i % radarTimes.length]; radar.state(next); radarLoop = setTimeout(step, i % radarTimes.length ? 450 : 1500);
+  };
+  step();
 }
 
 function bandsPage() {
@@ -489,7 +548,7 @@ function setupPage() {
   <div><button class="btn main">Save</button></div></form>
   <h2>Your data</h2><p>Logs and settings stay on this PC, in <b style="overflow-wrap:anywhere">${esc(S.dataDir)}</b>.</p><button class="btn" id="open">Open the folder</button>
   <p style="margin-top:14px">To run from a USB stick, make a folder named HamFieldData beside the launcher and start it again. Everything is then kept there.</p>
-  <h2>What goes over the internet</h2><p>Your location goes to the National Weather Service for the forecast. NOAA, hamqsl.com, pota.app, sota.org.uk and a time server are asked for public data. The update check asks SourceForge, GitLab, GitHub and Windows' own package service for version numbers. New launcher versions come from GitHub. Your logs are never sent.</p><p class="dim">Version ${esc(S.version)}</p>`;
+  <h2>What goes over the internet</h2><p>Your location goes to the National Weather Service for the forecast. NOAA, hamqsl.com, the Iowa Environmental Mesonet (radar, for the area you view), pota.app, sota.org.uk and a time server are asked for public data. The update check asks SourceForge, GitLab, GitHub and Windows' own package service for version numbers. New launcher versions come from GitHub. Your logs are never sent.</p><p class="dim">Version ${esc(S.version)}</p>`;
   const f = $("#f");
   f.grid.oninput = () => { const p = gridToLatLon(f.grid.value); if (p) { f.lat.value = p.lat.toFixed(4); f.lon.value = p.lon.toFixed(4); } };
   f.lat.oninput = f.lon.oninput = () => { const a = parseFloat(f.lat.value), o = parseFloat(f.lon.value); if (Math.abs(a) <= 90 && Math.abs(o) <= 180) f.grid.value = latLonToGrid(a, o); };

@@ -3,7 +3,7 @@
 One window for ham radio in the field on Windows, made for RACES, POTA and SOTA.
 
 - Finds the ham programs on the PC and starts them, one at a time or as a kit
-- UTC and local time, National Weather Service forecast and alerts, band conditions
+- UTC and local time, National Weather Service forecast, alerts and radar, band conditions
 - Live map of POTA and SOTA stations
 - ICS-309 net log, contact log with ADIF export, checklists, frequencies, grid tools
 - Checks programs for updates every two weeks, and keeps itself up to date

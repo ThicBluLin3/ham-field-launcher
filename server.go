@@ -136,6 +136,9 @@ func (s *server) handler() http.Handler {
 	}
 	m.HandleFunc("GET /api/bands", feed("bands", time.Hour, s.feeds.bands)) // hamqsl.com asks for hourly at most
 	m.HandleFunc("GET /api/space", feed("space", 10*time.Minute, s.feeds.space))
+	m.HandleFunc("GET /api/radar/info", feed("radar", 2*time.Minute, s.feeds.radarInfo))
+	m.HandleFunc("GET /api/radar/saved", s.free(func(r *http.Request) (any, error) { return s.feeds.radarSaved(), nil }))
+	m.HandleFunc("GET /api/radar/tile/{at}/{z}/{x}/{y}", s.feeds.radarTile)
 	m.HandleFunc("GET /api/spots/pota", feed("pota", time.Minute, s.feeds.pota))
 	m.HandleFunc("GET /api/spots/sota", feed("sota", time.Minute, s.feeds.sota))
 	m.HandleFunc("GET /api/clock", s.free(func(r *http.Request) (any, error) {
