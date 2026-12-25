@@ -25,6 +25,7 @@ type server struct {
 	up      *updater
 	self    *selfUpdater
 	calls   *callbook
+	parks   *parkBook
 	restart func()
 }
 
@@ -122,6 +123,7 @@ func (s *server) handler() http.Handler {
 		return v, s.store.saveConf()
 	}))
 	s.clubRoutes(m)
+	s.offlineRoutes(m)
 	m.HandleFunc("POST /api/net", s.api(s.netLog))
 	m.HandleFunc("POST /api/qso", s.api(s.qsoLog))
 

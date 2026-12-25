@@ -114,7 +114,7 @@ func main() {
 	os.WriteFile(runFile, []byte(url), 0o600)
 
 	static, _ := fs.Sub(webFiles, "web")
-	s := &server{store: store, token: token, host: ln.Addr().String(), static: http.FileServer(http.FS(static)), feeds: f, self: self, scan: newScan(dir), calls: newCallbook(dir, f)}
+	s := &server{store: store, token: token, host: ln.Addr().String(), static: http.FileServer(http.FS(static)), feeds: f, self: self, scan: newScan(dir), calls: newCallbook(dir, f), parks: &parkBook{dir: filepath.Join(dir, "parks")}}
 	s.up = newUpdater(dir, s.feeds, s.programs, s.autoUpdates)
 	self.on = s.selfUpdates
 	web := &http.Server{Handler: s.handler()}

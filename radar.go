@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -67,39 +68,51 @@ func (f *feeds) radarTile(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "no such radar picture", http.StatusBadRequest)
 		return
 	}
-	stamp := at.Format(radarStamp)
-	name := strconv.Itoa(n[0]) + "-" + strconv.Itoa(n[1]) + "-" + strconv.Itoa(n[2]) + ".png"
-	path := filepath.Join(f.dir, "radar", stamp, name)
-	b, err := os.ReadFile(path)
+	b, err := f.radarSquare(at.Format(radarStamp), n[0], n[1], n[2])
 	if err != nil {
-		radarSlots <- struct{}{}
-		url := radarBase + "/c/tile.py/1.0.0/ridge::USCOMP-N0Q-" + stamp + "/" + strconv.Itoa(n[0]) + "/" + strconv.Itoa(n[1]) + "/" + strconv.Itoa(n[2]) + ".png"
-		b, err = f.fetch(url)
-		var busy statusError
-		if errors.As(err, &busy) && (busy.code == 429 || busy.code == 503) {
-			time.Sleep(1500 * time.Millisecond)
-			b, err = f.fetch(url)
-		}
-		<-radarSlots
-		if err == nil && !bytes.HasPrefix(b, []byte("\x89PNG")) {
-			err = errors.New("the radar service sent something that is not a picture")
-		}
-		if err != nil {
-			log.Printf("radar %s/%s: %v", stamp, name, err)
-			http.Error(w, plainError(err), http.StatusBadGateway)
-			return
-		}
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err == nil {
-			// Written beside and moved, so two requests cannot leave half a file.
-			tmp := path + "." + newID()
-			if os.WriteFile(tmp, b, 0o644) != nil || os.Rename(tmp, path) != nil {
-				os.Remove(tmp)
-			}
-		}
+		http.Error(w, plainError(err), http.StatusBadGateway)
+		return
 	}
 	w.Header().Set("Content-Type", "image/png")
 	w.Header().Set("Cache-Control", "private, max-age=10800, immutable")
 	w.Write(b)
+}
+
+func (f *feeds) radarFile(stamp string, z, x, y int) string {
+	return filepath.Join(f.dir, "radar", stamp, fmt.Sprintf("%d-%d-%d.png", z, x, y))
+}
+
+// radarSquare gives one square of a picture, from this PC when it is saved.
+func (f *feeds) radarSquare(stamp string, z, x, y int) ([]byte, error) {
+	path := f.radarFile(stamp, z, x, y)
+	b, err := os.ReadFile(path)
+	if err == nil {
+		return b, nil
+	}
+	radarSlots <- struct{}{}
+	url := fmt.Sprintf("%s/c/tile.py/1.0.0/ridge::USCOMP-N0Q-%s/%d/%d/%d.png", radarBase, stamp, z, x, y)
+	b, err = f.fetch(url)
+	var busy statusError
+	if errors.As(err, &busy) && (busy.code == 429 || busy.code == 503) {
+		time.Sleep(1500 * time.Millisecond)
+		b, err = f.fetch(url)
+	}
+	<-radarSlots
+	if err == nil && !bytes.HasPrefix(b, []byte("\x89PNG")) {
+		err = errors.New("the radar service sent something that is not a picture")
+	}
+	if err != nil {
+		log.Printf("radar %s %d/%d/%d: %v", stamp, z, x, y, err)
+		return nil, err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err == nil {
+		// Written beside and moved, so two requests cannot leave half a file.
+		tmp := path + "." + newID()
+		if os.WriteFile(tmp, b, 0o644) != nil || os.Rename(tmp, path) != nil {
+			os.Remove(tmp)
+		}
+	}
+	return b, nil
 }
 
 // radarSaved lists the times of the pictures kept on this PC, newest first.

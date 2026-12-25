@@ -75,6 +75,7 @@ async function checkClock() {
     c.textContent = gps && off <= 1 ? "Clock is right (GPS)" : off < .1 ? "Clock is exact" : `Clock is ${off < 100 ? off.toFixed(1) : Math.round(off)} s ${s > 0 ? "slow" : "fast"}`;
     c.title = off > 1 ? "FT8 and FT4 need the clock within about 1 second. In Windows: Settings > Time & language > Date & time > Sync now." + (gps ? " Without internet, set the time there by hand to match the GPS." : "") : gps ? "Checked against your USB GPS, to within about half a second. Click to check again." : "Checked against a time server. Click to check again.";
   } catch { c.className = "chip"; c.textContent = "Clock not checked"; c.title = "No time server could be reached. Compare the UTC clock with WWV or a GPS receiver. Click to try again."; }
+  if (!dlg.open && !offNow) redraw("offline");
 }
 $("#clock").onclick = checkClock;
 
@@ -107,7 +108,7 @@ function thunder() {
 const menuLines = ["launch", "weather", "contacts", "ref", "setup"]; // a line goes above each of these in the menu
 const pages = {
   start: ["Getting started", startPage], rig: ["Radio setup", rigPage],
-  launch: ["Launch", launchPage], pc: ["This PC", pcPage], updates: ["Updates", updatesPage], weather: ["Weather", weatherPage], bands: ["Bands", bandsPage], spots: ["Spots", spotsPage],
+  launch: ["Launch", launchPage], offline: ["Go offline", offlinePage], pc: ["This PC", pcPage], updates: ["Updates", updatesPage], weather: ["Weather", weatherPage], bands: ["Bands", bandsPage], spots: ["Spots", spotsPage],
   calls: ["Callsigns", callsPage], contacts: ["Contacts", contactsPage], net: ["Net log", netPage], lists: ["Checklists", listsPage], ref: ["Frequencies", refPage], club: ["Club files", clubPage], tools: ["Calculators", toolsPage], setup: ["Setup", setupPage], help: ["Get help", helpPage],
 };
 $("nav").innerHTML = `<p class="brand"><b>Let's Play Radio</b>Ham radio made easy</p>` + Object.entries(pages).map(([k, [n]]) => `${menuLines.includes(k) ? "<hr>" : ""}<button data-t="${k}">${n}</button>`).join("");
@@ -145,7 +146,7 @@ function launchPage() {
   <div class="kits">${KITS.map(kit).join("")}</div><p class="small dim">Programs that are already open are left alone. To change a kit, use Edit on a program.</p>
   ${groups.map(g => `<h2>${esc(g)}</h2><div class="progs">${have.filter(p => p.group === g).map(p => `<div class="prog"><button data-run="${esc(p.id)}"><b>${esc(p.name)}</b><span>${esc(p.desc || p.path)}</span>${p.running ? "<em>Running</em>" : ""}</button><button class="more" data-edit="${esc(p.id)}" aria-label="Edit ${esc(p.name)}">Edit</button></div>`).join("")}</div>`).join("")}
   ${have.length ? "" : `<div class="panel"><h2>No ham programs were found on this PC</h2><p>Install one from the list below, or point the launcher at a program you already have.</p></div>`}
-  <p style="margin-top:16px"><button class="btn" id="add">Add a program</button> <button class="btn" id="scan">Search this PC again</button> <button class="btn" data-go="pc">See everything installed</button></p>
+  <p style="margin-top:16px"><button class="btn" id="add">Add a program</button> <button class="btn" id="scan">Search this PC again</button> <button class="btn" data-go="pc">See everything installed</button> <button class="btn" data-go="offline">Get ready to go offline</button></p>
   ${miss.length ? `<details ${have.length ? "" : "open"}><summary>Not found on this PC (${miss.length})</summary><div class="scroll"><table>${miss.map(p => `<tr><td><b>${esc(p.name)}</b><br><span class="small dim">${esc(p.desc)}${p.chosen ? " The file you chose is no longer there." : ""}</span></td><td class="n" style="text-align:right">${p.install ? `<button class="link" data-install="${esc(p.id)}">Install</button>` : ""}${p.url ? `<button class="link" data-url="${esc(p.url)}">${p.install ? "Its page" : "Get it"}</button>` : ""}<button class="link" data-edit="${esc(p.id)}">I have it</button></td></tr>`).join("")}</table></div></details>` : ""}
   ${hidden.length ? `<details><summary>Hidden (${hidden.length})</summary>${hidden.map(p => `<button class="link" data-edit="${esc(p.id)}">${esc(p.name)}</button>`).join("")}</details>` : ""}
   </div><aside>${sideBar()}</aside></div>`;
@@ -443,6 +444,87 @@ function showCard(l) {
 async function refreshSpots() { await Promise.all(spotKinds().map(k => load(k, "spots/" + k).then(showSpots))); }
 
 const report = m => /^(FT8|FT4|JS8)$/.test(m) ? "-10" : /^(CW|RTTY|PSK31|OLIVIA)$/.test(m) ? "599" : "59";
+// ---- going offline ----
+// What to save at home. Each step loads one thing and throws when it cannot.
+let off = null, offNow = "", offBad = {}, offDone = null, offCalls = null;
+const offLoad = async name => { const f = await load(name); if (f.error) throw new Error(f.error); };
+async function offList(kind) {
+  calls = await api("calls"); const l = calls.lists[kind];
+  if (l && Date.now() - new Date(l.date) < 7 * 864e5) return;
+  if (!calls.busy) calls = await api("calls/get", { kind });
+  if (calls.busy !== kind) throw new Error("another list is being downloaded");
+  while (calls.busy === kind) { offSay(calls.stage); await new Promise(r => setTimeout(r, 1000)); calls = await api("calls"); }
+  if (calls.problem) throw new Error(calls.problem);
+  if (!calls.lists[kind]) throw new Error("the download was stopped");
+}
+const offSteps = [
+  { id: "weather", name: "Weather forecast", why: "Hour by hour for two days, and the week ahead", days: .5, at: () => feed.weather?.data && feed.weather.fetched, get: () => offLoad("weather"), place: true },
+  { id: "radar", name: "Radar around you", why: "The latest picture, for the drive. It is out of date within the hour", days: 1 / 24, at: () => off?.radar, get: () => api("offline/radar", {}), place: true, skip: () => off && here() && !off.radarHere && "Not made for your location" },
+  { id: "bands", name: "Band conditions", why: "Which bands should work, day and night", days: .5, at: () => feed.bands?.data && feed.bands.fetched, get: async () => { await offLoad("bands"); await offLoad("space"); } },
+  { id: "parks", name: "POTA parks", why: "Find a park's number and name", days: 60, at: () => off?.parks.count && off.parks.date, get: () => api("offline/parks", {}), note: () => off?.parks.count ? off.parks.count.toLocaleString() + " parks" : "About 10 MB" },
+  { id: "ham", name: "Amateur callsigns", why: "Look up any US ham", days: 21, at: () => calls?.lists.ham?.date, get: () => offList("ham"), note: () => calls?.lists.ham ? "" : "About 190 MB", big: true },
+  { id: "gmrs", name: "GMRS callsigns", why: "Look up any US GMRS license", days: 21, at: () => calls?.lists.gmrs?.date, get: () => offList("gmrs"), note: () => calls?.lists.gmrs ? "" : "About 60 MB", big: true },
+  { id: "clock", name: "PC clock", why: "FT8 and FT4 need it right within about 1 second", get: async () => { await checkClock(); if (/not checked/.test($("#clock").textContent)) throw new Error("no time server could be reached"); }, clock: true },
+];
+function offSay(t) { const el = $("#say"); if (el) el.textContent = t; }
+function offState(s) {
+  if (offNow === s.id) return ["", `<span id="say">Saving</span>`];
+  if (s.skip?.()) return ["dim", s.skip()];
+  if (s.place && !here()) return ["Poor", `Needs your location. <button class="link" data-go="setup">Set it</button>`];
+  if (s.clock) { const c = $("#clock"), t = c.textContent; return /Checking|not checked/.test(t) ? ["Fair", "Not checked"] : c.classList.contains("warn") ? ["Poor", `${esc(t)}. Set it in Windows before you go`] : ["Good", esc(t)]; }
+  const t = s.at(), bad = offBad[s.id] ? ` <span class="small Poor">Not updated: ${esc(offBad[s.id])}.</span>` : "", old = t && Date.now() - new Date(t) > s.days * 864e5;
+  return t ? [old ? "Fair" : "Good", `${old ? "Old, from" : "Saved"} ${age(t)}${bad}`] : ["Poor", bad ? `Not saved: ${esc(offBad[s.id])}` : "Not saved"];
+}
+const offWant = s => !s.big || offCalls;
+function offlinePage() {
+  offCalls ??= !off?.metered;
+  const all = offSteps.map(s => [s, ...offState(s)]), poor = all.filter(x => offWant(x[0]) && /Poor|Fair/.test(x[1]));
+  page.innerHTML = `<h1>Get ready to go offline</h1>
+  <p>Do this at home, before a day in the field. It saves what the launcher normally gets from the internet, so you can still use it where there is no signal.</p>
+  <div class="row mid"><button class="btn main" id="ready" ${offNow ? "disabled" : ""}>${offNow ? "Saving" : "Get ready"}</button><label class="check"><input type="checkbox" id="big" ${offCalls ? "checked" : ""} ${offNow ? "disabled" : ""}>Include the callsign lists. They are large the first time.</label></div>
+  ${off?.metered ? `<p class="small dim" style="margin-top:8px">Windows says this connection is metered, such as a phone hotspot. The callsign lists could use up its data.</p>` : ""}
+  <div id="result" role="status">${!offNow && offDone ? poor.length ? `<div class="stale" style="margin-top:12px"><b>Almost ready.</b> Look at ${list(poor.map(x => x[0].name.replace(/^(?!PC|POTA|GMRS)./, c => c.toLowerCase())))} below.</div>` : `<p style="margin-top:12px"><b class="Good">You're ready to go.</b> Everything below is saved on this PC.</p>` : ""}</div>
+  <div class="scroll" style="margin-top:14px"><table><tr><th>What</th><th>For</th><th>Now</th></tr>${all.map(([s, c, t]) => `<tr><td><b>${s.name}</b>${s.note?.() ? `<br><span class="small dim">${s.note()}</span>` : ""}</td><td>${s.why}</td><td>${c && c !== "dim" ? `<span class="${c}">${t}</span>` : c ? `<span class="dim">${t}</span>` : `<b>${t}</b>`}</td></tr>`).join("")}</table></div>
+  <div class="row mid"><button class="btn" id="park">Find a POTA park</button><button class="btn" data-go="calls">Look up a callsign</button><button class="btn" data-go="lists">Open the checklists</button></div>
+  <h2>What works without internet</h2>
+  <ul class="plain"><li><b>Always:</b> your radio programs, contacts, net log, checklists, frequencies, club files, calculators, radio setup, clocks, the ID timer, sunrise and sunset, and the general band guide.</li>
+  <li><b>Once saved here:</b> everything in the table above.</li>
+  <li><b>Only online:</b> live spots, new weather alerts, and installing or updating programs. Carry a weather radio for storm warnings. Its channels are in <button class="link" data-go="ref">Frequencies</button>.</li></ul>`;
+  on("[data-go]", "click", e => go(e.target.dataset.go)); on("#big", "change", e => { offCalls = e.target.checked; }); on("#park", "click", () => parkFinder());
+  on("#ready", "click", getReady);
+  if (!off) offLook();
+}
+async function offLook() { [off, calls] = await Promise.all([api("offline"), api("calls")]); if (offCalls === true && off.metered && !offNow && !offDone) offCalls = false; redraw("offline"); }
+async function getReady() {
+  if (offNow) return; offBad = {}; offDone = null;
+  for (const s of offSteps) {
+    if (!offWant(s) || s.skip?.() || s.place && !here()) continue;
+    offNow = s.id; redraw("offline");
+    try { await s.get(); } catch (e) { offBad[s.id] = e.message; }
+    try { off = await api("offline"); } catch { }
+  }
+  offNow = ""; offDone = Date.now(); redraw("offline"); if (tab !== "offline") toast("Saving for offline use has finished. See Go offline.");
+}
+
+// Looks up a park in the saved list. pick, when given, gets the chosen number.
+let parkQ = "";
+async function parkFinder(pick) {
+  dlg.innerHTML = `<h2>Find a POTA park</h2><form id="pf" class="row" style="margin-top:12px"><label style="flex:1">Name, state or number<input name="q" value="${esc(parkQ)}" autocomplete="off" spellcheck="false" placeholder="Panther Creek, US-TN or US-0001"></label><button class="btn main">Find</button></form><div id="pl" role="status" style="margin-top:12px"></div><div class="row end"><button type="button" class="btn" id="pclose">Close</button></div>`;
+  const f = $("#pf", dlg), el = $("#pl", dlg);
+  const find = async () => {
+    parkQ = f.q.value.trim(); let a;
+    try { a = await api("parks/find?q=" + encodeURIComponent(parkQ)); } catch (e) {
+      el.innerHTML = `<p>${esc(e.message[0].toUpperCase() + e.message.slice(1))}.</p><button type="button" class="btn main" id="pget">Download the list (about 10 MB)</button>`;
+      return on("#pget", "click", async x => { x.target.disabled = true; x.target.textContent = "Downloading"; try { await api("offline/parks", {}); off = null; await find(); } catch (e) { await find(); throw e; } }, el);
+    }
+    el.innerHTML = a.parks.length ? `<p class="small dim">${a.total > a.parks.length ? `The ${here() ? "nearest" : "first"} ${a.parks.length} of ${a.total.toLocaleString()}` : some(a.total, "park")}${parkQ ? "" : ", near your location"}</p><div class="scroll" style="max-height:46vh"><table>${a.parks.map(p => `<tr><td class="n"><b>${esc(p.ref)}</b></td><td>${esc(p.name)}<br><span class="small dim">${esc(p.where.split(",").slice(0, 6).join(", "))}${p.where.split(",").length > 6 ? " and more" : ""}</span></td><td class="n">${p.miles == null ? "" : p.miles < 10 ? p.miles.toFixed(1) + " mi" : Math.round(p.miles) + " mi"}</td>${pick ? `<td><button type="button" class="link" data-ref="${esc(p.ref)}">Use</button></td>` : ""}</tr>`).join("")}</table></div><p class="small dim">From pota.app. The distance is to one point in the park, which can be far from its edge. Check that you are inside the park before you start.</p>`
+      : parkQ ? `<p>No active park matches <b>${esc(parkQ)}</b>. Try fewer words.</p>` : `<p>Type part of the park's name.</p>`;
+    on("[data-ref]", "click", e => { dlg.close(); pick(e.target.dataset.ref); }, el);
+  };
+  f.onsubmit = run(async e => { e.preventDefault(); await find(); }); on("#pclose", "click", () => dlg.close(), dlg);
+  dlg.showModal(); f.q.focus(); f.q.select(); await find();
+}
+
 function contactsPage() {
   const q = S.qso, e = editQSO, last = q.entries.at(-1), today = uday(new Date());
   const v = e || { freq: last?.freq || "", mode: last?.mode || "SSB", call: "", theirRef: "", notes: "", ...prefill }; prefill = null;
@@ -453,7 +535,7 @@ function contactsPage() {
   const modes = MODES.includes(v.mode) ? MODES : [v.mode, ...MODES];
   page.innerHTML = `<h1>Contacts</h1>
   <div class="panel"><form id="head" class="row"><label style="width:130px">Program<select name="program">${[["POTA", "POTA"], ["SOTA", "SOTA"], ["", "Neither"]].map(([a, b]) => `<option value="${a}" ${q.program === a ? "selected" : ""}>${b}</option>`).join("")}</select></label>
-  <label style="width:190px">${q.program === "SOTA" ? "Your summit" : q.program === "POTA" ? "Your park" : "Your location"}<input class="up" name="myRef" value="${esc(q.myRef)}" placeholder="${q.program === "SOTA" ? "W4G/NG-001" : q.program === "POTA" ? "US-0005" : ""}"></label>
+  <label style="width:190px">${q.program === "SOTA" ? "Your summit" : q.program === "POTA" ? "Your park" : "Your location"}<input class="up" name="myRef" value="${esc(q.myRef)}" placeholder="${q.program === "SOTA" ? "W4G/NG-001" : q.program === "POTA" ? "US-0005" : ""}"></label>${q.program === "POTA" ? `<button type="button" class="btn" id="findpark">Find a park</button>` : ""}
   <p class="grow" style="margin:0 0 6px"><b>${count} today${q.myRef ? " at " + esc(q.myRef) : ""}.</b> ${!need || !q.myRef ? "" : count >= need ? `Past the ${need} needed for ${q.program}.` : `${need - count} more to reach ${need} for ${q.program}.`}</p></form></div>
   <form id="qso" class="panel"><div class="row">
   <label style="width:150px">Callsign<input class="up" name="call" value="${esc(v.call)}" required autocomplete="off" spellcheck="false"></label>
@@ -481,6 +563,7 @@ function contactsPage() {
   });
   const h = $("#head"); h.onsubmit = x => x.preventDefault();
   h.onchange = run(async () => { const keep = Object.fromEntries(new FormData(f)); S.qso = await api("qso", { do: "head", head: Object.fromEntries(new FormData(h)) }); if (!e) prefill = keep; contactsPage(); });
+  on("#findpark", "click", () => parkFinder(ref => { h.myRef.value = ref; h.onchange(); }));
   on("[data-e]", "click", x => { editQSO = q.entries.find(y => y.id === x.target.dataset.e); contactsPage(); page.scrollTop = 0; });
   on("#cancel", "click", () => { editQSO = null; contactsPage(); });
   on("#del", "click", () => sure("Delete this contact?", `${esc(e.call)} will be removed from the log.`, "Delete", async () => { S.qso = await api("qso", { do: "delete", entry: { id: e.id } }); editQSO = null; contactsPage(); }));
@@ -780,7 +863,7 @@ function setupPage() {
   <div class="row mid"><button class="btn main">Save</button><button type="button" class="link" id="guide">Open Getting started</button></div></form>
   <h2>Your data</h2><p>Logs and settings stay on this PC, in <b style="overflow-wrap:anywhere">${esc(S.dataDir)}</b>.</p><button class="btn" id="open">Open the folder</button>
   <p style="margin-top:14px">To run from a USB stick, make a folder named HamFieldData beside the launcher and start it again. Everything is then kept there.</p>
-  <h2>What goes over the internet</h2><p>Your location goes to the National Weather Service for the forecast. NOAA, hamqsl.com, the Iowa Environmental Mesonet (radar, for the area you view), pota.app, sota.org.uk and a time server are asked for public data. The update check asks SourceForge, GitLab, GitHub and Windows' own package service for version numbers. A callsign you look up goes to callook.info only when your saved FCC list does not have it. New launcher versions come from GitHub. Your logs are never sent.</p>
+  <h2>What goes over the internet</h2><p>Your location goes to the National Weather Service for the forecast. NOAA, hamqsl.com, the Iowa Environmental Mesonet (radar, for the area you view or save), pota.app, sota.org.uk and a time server are asked for public data. The update check asks SourceForge, GitLab, GitHub and Windows' own package service for version numbers. A callsign you look up goes to callook.info only when your saved FCC list does not have it. New launcher versions come from GitHub. Your logs are never sent.</p>
   <h2>About</h2><p><b>Let's Play Radio.</b> Ham radio made easy. Version ${esc(S.version)}. Free and open source under the GNU General Public License, version 3 or later. It comes with no warranty.</p><button class="link" data-url="https://github.com/ThicBluLin3/ham-field-launcher">Source code</button><details id="credits"><summary>License and credits</summary><pre class="small"></pre></details>`;
   on("[data-url]", "click", e => api("open", { url: e.target.dataset.url })); on("#credits", "toggle", async e => { const p = $("pre", e.target); if (!p.textContent) p.textContent = await (await fetch("credits.txt")).text(); });
   const f = $("#f");
@@ -852,7 +935,7 @@ function me() {
 
 // ---- start --------------------------------------------------------------
 const every = (min, f) => setInterval(f, min * 6e4);
-const conditions = async () => { await Promise.all([load("weather"), load("bands"), load("space")]); for (const t of ["launch", "weather", "bands"]) if (!dlg.open) redraw(t); };
+const conditions = async () => { await Promise.all([load("weather"), load("bands"), load("space")]); for (const t of ["launch", "weather", "bands", "offline"]) if (!dlg.open) redraw(t); };
 try {
   S = await api("state"); me(); tick(); programs = await api("programs"); navGuide(); go(S.settings.callsign ? "launch" : "start");
   loadUpdates(); loadSelf(); setTimeout(loadPrograms, 6000); setTimeout(loadPrograms, 25000); // pick up what the search of the drives finds

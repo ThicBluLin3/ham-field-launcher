@@ -12,6 +12,7 @@ func init() {
 	summits = b + "/summits/"
 	sfBase, gitlabBase, githubBase = b, b, b
 	radarBase = b
+	parksURL = b + "/parks.csv"
 	fccBase, callookURL = b+"/uls/", b+"/callook/"
 	selfBase = b + "/self/"
 	ntpHosts = nil

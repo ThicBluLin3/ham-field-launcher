@@ -29,7 +29,7 @@ func newTest(t *testing.T) (*server, func(method, path, body string) (int, strin
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &server{store: st, token: "secret", host: "127.0.0.1:1", static: http.NotFoundHandler(), feeds: newFeeds(st.dir), scan: newScan(st.dir)}
+	s := &server{store: st, token: "secret", host: "127.0.0.1:1", static: http.NotFoundHandler(), feeds: newFeeds(st.dir), scan: newScan(st.dir), parks: &parkBook{dir: filepath.Join(st.dir, "parks")}}
 	s.up = newUpdater(st.dir, s.feeds, s.programs, s.autoUpdates)
 	s.self = newSelfUpdater(st.dir, "", s.feeds, s.selfUpdates)
 	h := s.handler()
