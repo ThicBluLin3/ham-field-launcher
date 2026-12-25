@@ -13,6 +13,7 @@ export const radios = [
   ["usb", "HF radio with a USB port"], ["hf", "HF radio without USB"],
 ];
 const link = (name, url) => ({ name, url });
+const yt = "https://www.youtube.com/";
 
 // Each step: id, title, text (paragraphs), and what to press: program (find or
 // install it), page (of the launcher), links. auto steps tick themselves.
@@ -65,8 +66,10 @@ export function plan({ license, uses: want = [], radio }) {
   if (forms) {
     step("group", "Join your local group", ["Emergency work is done through a local group, so join before you are needed. Ask your county's emergency management office about RACES, and look for the ARES group near you.", "Most groups ask for FEMA's free online courses IS-100, IS-200, IS-700 and IS-800. Check which ones yours wants."],
       { links: [link("About ARES", "https://www.arrl.org/ares"), link("FEMA's free courses", "https://training.fema.gov/is/crslist.aspx")] });
-    step("fldigi", "Install fldigi", ["fldigi turns text into tones and back. Many emergency nets use it. Ask your group which mode they use."], { program: "fldigi" });
-    step("flmsg", "Install flmsg for message forms", ["flmsg fills in standard forms such as ICS-213 and sends them through fldigi. Practice with your group's net before an event."], { program: "flmsg" });
+    step("fldigi", "Install fldigi", ["fldigi turns text into tones and back. Many emergency nets use it. Ask your group which mode they use.", "K4REF's videos show the setup step by step. They are from 2017, so some screens look a little different now."],
+      { program: "fldigi", links: [link("Video: set up fldigi (21 min)", yt + "watch?v=FKZapCXJdAw"), link("Video: use fldigi (19 min)", yt + "watch?v=2HM9vk_zuz0"), link("Whole series", yt + "playlist?list=PL0-gH_7Nm60Z6p2neDg9pZxIbGPPkDNmh")] });
+    step("flmsg", "Install flmsg for message forms", ["flmsg fills in standard forms such as ICS-213 and sends them through fldigi. Practice with your group's net before an event."],
+      { program: "flmsg", links: [link("Video: set up flmsg (16 min)", yt + "watch?v=r_hP_Nddu2A"), link("Video: send files with flamp (12 min)", yt + "watch?v=OMFx7h-hTt0")] });
     step("bag", "Pack your bag from the checklist", ["The RACES checklist is a starting point. Change it to match what your group asks for."], { page: "lists", press: "Open Checklists" });
   }
   if (w("winlink") || forms) {
