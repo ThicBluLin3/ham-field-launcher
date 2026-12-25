@@ -104,7 +104,7 @@ function thunder() {
 // ---- pages --------------------------------------------------------------
 const pages = {
   launch: ["Launch", launchPage], pc: ["This PC", pcPage], updates: ["Updates", updatesPage], weather: ["Weather", weatherPage], bands: ["Bands", bandsPage], spots: ["Spots", spotsPage],
-  contacts: ["Contacts", contactsPage], net: ["Net log", netPage], lists: ["Checklists", listsPage], ref: ["Frequencies", refPage], tools: ["Grid tools", toolsPage], setup: ["Setup", setupPage],
+  calls: ["Callsigns", callsPage], contacts: ["Contacts", contactsPage], net: ["Net log", netPage], lists: ["Checklists", listsPage], ref: ["Frequencies", refPage], tools: ["Grid tools", toolsPage], setup: ["Setup", setupPage],
 };
 $("nav").innerHTML = Object.entries(pages).map(([k, [n]]) => `<button data-t="${k}">${n}</button>`).join("");
 on("button", "click", e => go(e.target.dataset.t), $("nav"));
@@ -522,6 +522,53 @@ function listsPage() {
     const was = new Set(l.items.filter((_, i) => l.done[i])); l.items = d.get("t").split("\n").map(x => x.trim()).filter(Boolean); l.done = l.items.map(x => was.has(x)); await save(); listsPage(); }); });
 }
 
+// ---- callsign lookup ----
+let calls = null, callQ = "", callA = null, callTimer;
+const KINDS = { ham: "Amateur", gmrs: "GMRS" };
+async function loadCalls() {
+  clearTimeout(callTimer);
+  try { calls = await api("calls"); } catch { }
+  if (tab === "calls") { callLists(); if (calls?.busy) callTimer = setTimeout(async () => { const was = calls.busy; await loadCalls(); if (was && !calls?.busy && !calls?.problem && callQ && callA && !callA.exact) lookUp(callQ).catch(() => { }); }, 1000); }
+}
+function callsPage() {
+  page.innerHTML = `<h1>Callsign lookup</h1>
+  <form id="cf" class="row"><label>Amateur or GMRS callsign<input name="q" class="up callq" maxlength="16" autocomplete="off" spellcheck="false" value="${esc(callQ)}"></label><button class="btn main">Look up</button></form>
+  <div id="found" role="status"></div><h2>FCC lists saved on this PC</h2><div id="lists"></div>
+  <p class="small dim">US licenses only. The FCC updates its lists every week. Names and places are what each licensee gave the FCC, so they may not match where the station is today.</p>`;
+  const f = $("#cf"); f.onsubmit = run(async e => { e.preventDefault(); await lookUp(f.q.value); f.q.select(); });
+  f.q.focus(); f.q.select(); callFound(); callLists(); loadCalls();
+}
+async function lookUp(q) {
+  callQ = q.trim().toUpperCase(); callA = null; const mine = callQ, el = $("#found"); if (el) el.innerHTML = `<p class="dim">Looking</p>`;
+  try { const a = await api("calls/find?q=" + encodeURIComponent(callQ)); if (mine === callQ) callA = a; } finally { if (tab === "calls") callFound(); }
+}
+function callFound() {
+  const el = $("#found"), a = callA; if (!el) return; if (!a) { el.innerHTML = ""; return; }
+  const day = s => s ? new Date(s + "T12:00").toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" }) : "Not listed", place = l => esc([l.city, [l.state, l.zip].filter(Boolean).join(" ")].filter(Boolean).join(", "));
+  const l = a.found[0], links = c => `<button class="link" data-url="https://www.qrz.com/db/${esc(c)}">Look on QRZ.com</button>`;
+  if (a.exact) el.innerHTML = `<div class="panel lic"><div class="row mid"><b class="bigcall">${esc(l.call)}</b><span>${esc(l.service)}${l.class ? ", " + esc(l.class) + " class" : ""}</span><span class="${l.active ? "Good" : "Poor"}">${l.active ? "Active" : "Expired"}</span></div>
+    <p class="who">${esc(l.name) || "No name listed"}<br><span class="dim">${place(l)}</span></p>${l.trustee ? `<p>Trustee: ${esc(l.trustee)}</p>` : ""}
+    <div class="stats"><div><b>${day(l.granted)}</b><span>granted</span></div><div><b>${day(l.expires)}</b><span>${l.active ? "expires" : "expired"}</span></div></div>
+    <div class="row mid">${l.service === "Amateur" ? `<button class="btn" id="logit">Log a contact</button>` : ""}${l.page ? `<button class="link" data-url="${esc(l.page)}">Open the FCC record</button>` : ""}${l.service === "Amateur" ? links(l.call) : ""}</div>
+    <p class="small dim">${a.source === "callook" ? "From callook.info" : `From the FCC list of ${day(String(calls?.lists[l.service === "GMRS" ? "gmrs" : "ham"]?.date || "").slice(0, 10))}, saved on this PC`}</p></div>`;
+  else {
+    const none = a.need ? `<p><b>${esc(a.q)}</b> looks like ${a.need === "gmrs" ? "a GMRS" : "an amateur"} callsign. ${a.need === "gmrs" ? "Download the GMRS list below to look it up." : `It could not be looked up online: ${esc(a.error)}. The amateur list below works without internet.`}</p>`
+      : a.kind === "abroad" ? `<p><b>${esc(a.q)}</b> is not a US callsign, and only US licenses are covered here. ${links(a.q)}</p>`
+      : `<p>No current license was found for <b>${esc(a.q)}</b>. Check the spelling. A license granted this week may not be listed yet.</p>`;
+    el.innerHTML = a.found.length ? `${a.kind === "part" ? "" : `<p>No current license was found for <b>${esc(a.q)}</b>.</p>`}<p>${a.more ? "The first " + a.found.length : a.found.length} callsign${a.found.length > 1 ? "s" : ""} starting with ${esc(a.q)}:</p><div class="scroll"><table><tr><th>Callsign</th><th>Name</th><th>Place</th><th>Service</th><th></th></tr>${a.found.map(l => `<tr><td class="n"><button class="link" data-call="${esc(l.call)}">${esc(l.call)}</button></td><td>${esc(l.name)}</td><td>${place(l)}</td><td>${esc(l.service)}</td><td class="${l.active ? "" : "Poor"}">${l.active ? "" : "Expired"}</td></tr>`).join("")}</table></div>`
+      : a.kind === "part" ? `<p>No saved callsign starts with <b>${esc(a.q)}</b>. ${Object.keys(calls?.lists || {}).length < 2 ? "Part of a callsign can only be found in the lists saved below." : ""}</p>` : none;
+  }
+  on("[data-url]", "click", e => api("open", { url: e.target.dataset.url }), el); on("[data-call]", "click", async e => { $("#cf").q.value = e.target.dataset.call; await lookUp(e.target.dataset.call); }, el);
+  on("#logit", "click", () => { prefill = { call: l.call }; go("contacts"); }, el);
+}
+function callLists() {
+  const el = $("#lists"); if (!el || !calls) return;
+  el.innerHTML = `${calls.problem ? `<p class="stale">The list was not downloaded: ${esc(calls.problem)}.</p>` : ""}<div class="scroll"><table>${Object.entries(KINDS).map(([k, n]) => {
+    const l = calls.lists[k], busy = calls.busy === k, old = l && Date.now() - new Date(l.date) > 30 * 864e5;
+    return `<tr><td><b>${n}</b><br><span class="small dim">${busy ? esc(calls.stage) : l ? `${l.count.toLocaleString()} callsigns, FCC file of ${new Date(l.date).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })}` : k === "ham" ? "Not saved. Calls are looked up on callook.info when online." : "Not saved. GMRS calls need this list."}</span>${old && !busy ? `<br><span class="small Fair">More than a month old</span>` : ""}</td><td style="text-align:right">${busy ? `<button class="btn" id="cstop">Stop</button>` : `<button class="btn" data-get="${k}" ${calls.busy ? "disabled" : ""}>${l ? "Update" : "Download"}</button>`}</td></tr>`;
+  }).join("")}</table></div><p>The files are large, so download them on Wi-Fi before you go out. After that, lookups work without internet.</p>`;
+  on("[data-get]", "click", async e => { calls = await api("calls/get", { kind: e.target.dataset.get }); callLists(); loadCalls(); }, el); on("#cstop", "click", async () => { await api("calls/stop", {}); loadCalls(); }, el);
+}
 function refPage() {
   const C = S.channels, tbl = (h, r) => `<div class="scroll"><table><tr>${h.map(x => `<th>${x}</th>`).join("")}</tr>${r.map(x => `<tr>${x.map((c, i) => `<td class="n">${i ? esc(c) : `<b>${esc(c)}</b>`}</td>`).join("")}</tr>`).join("")}</table></div>`;
   page.innerHTML = `<h1>Frequencies</h1><h2>Your local channels</h2><p>Add your county's RACES repeaters, simplex channels and packet gateways here.</p>
@@ -561,7 +608,7 @@ function setupPage() {
   <div><button class="btn main">Save</button></div></form>
   <h2>Your data</h2><p>Logs and settings stay on this PC, in <b style="overflow-wrap:anywhere">${esc(S.dataDir)}</b>.</p><button class="btn" id="open">Open the folder</button>
   <p style="margin-top:14px">To run from a USB stick, make a folder named HamFieldData beside the launcher and start it again. Everything is then kept there.</p>
-  <h2>What goes over the internet</h2><p>Your location goes to the National Weather Service for the forecast. NOAA, hamqsl.com, the Iowa Environmental Mesonet (radar, for the area you view), pota.app, sota.org.uk and a time server are asked for public data. The update check asks SourceForge, GitLab, GitHub and Windows' own package service for version numbers. New launcher versions come from GitHub. Your logs are never sent.</p><p class="dim">Version ${esc(S.version)}</p>`;
+  <h2>What goes over the internet</h2><p>Your location goes to the National Weather Service for the forecast. NOAA, hamqsl.com, the Iowa Environmental Mesonet (radar, for the area you view), pota.app, sota.org.uk and a time server are asked for public data. The update check asks SourceForge, GitLab, GitHub and Windows' own package service for version numbers. A callsign you look up goes to callook.info only when your saved FCC list does not have it. New launcher versions come from GitHub. Your logs are never sent.</p><p class="dim">Version ${esc(S.version)}</p>`;
   const f = $("#f");
   f.grid.oninput = () => { const p = gridToLatLon(f.grid.value); if (p) { f.lat.value = p.lat.toFixed(4); f.lon.value = p.lon.toFixed(4); } };
   f.lat.oninput = f.lon.oninput = () => { const a = parseFloat(f.lat.value), o = parseFloat(f.lon.value); if (Math.abs(a) <= 90 && Math.abs(o) <= 180) f.grid.value = latLonToGrid(a, o); };

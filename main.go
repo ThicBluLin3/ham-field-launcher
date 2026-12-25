@@ -22,7 +22,7 @@ import (
 	"time"
 )
 
-var version = "0.5.2" // a variable so a test build can claim another
+var version = "0.6.0" // a variable so a test build can claim another
 
 const preferredPort = 47311
 
@@ -111,7 +111,7 @@ func main() {
 	os.WriteFile(runFile, []byte(url), 0o600)
 
 	static, _ := fs.Sub(webFiles, "web")
-	s := &server{store: store, token: token, host: ln.Addr().String(), static: http.FileServer(http.FS(static)), feeds: f, self: self, scan: newScan(dir)}
+	s := &server{store: store, token: token, host: ln.Addr().String(), static: http.FileServer(http.FS(static)), feeds: f, self: self, scan: newScan(dir), calls: newCallbook(dir, f)}
 	s.up = newUpdater(dir, s.feeds, s.programs, s.autoUpdates)
 	self.on = s.selfUpdates
 	web := &http.Server{Handler: s.handler()}

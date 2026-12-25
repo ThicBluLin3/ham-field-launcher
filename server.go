@@ -24,6 +24,7 @@ type server struct {
 	scan    *pcScan
 	up      *updater
 	self    *selfUpdater
+	calls   *callbook
 	restart func()
 }
 
@@ -141,6 +142,19 @@ func (s *server) handler() http.Handler {
 	m.HandleFunc("GET /api/radar/tile/{at}/{z}/{x}/{y}", s.feeds.radarTile)
 	m.HandleFunc("GET /api/spots/pota", feed("pota", time.Minute, s.feeds.pota))
 	m.HandleFunc("GET /api/spots/sota", feed("sota", time.Minute, s.feeds.sota))
+	m.HandleFunc("GET /api/calls", s.free(func(r *http.Request) (any, error) { return s.calls.view(), nil }))
+	m.HandleFunc("GET /api/calls/find", s.free(func(r *http.Request) (any, error) { return s.calls.lookup(r.URL.Query().Get("q")) }))
+	m.HandleFunc("POST /api/calls/get", s.free(func(r *http.Request) (any, error) {
+		var v struct{ Kind string }
+		if err := body(r, &v); err != nil {
+			return nil, err
+		}
+		if err := s.calls.start(v.Kind); err != nil {
+			return nil, err
+		}
+		return s.calls.view(), nil
+	}))
+	m.HandleFunc("POST /api/calls/stop", s.free(func(r *http.Request) (any, error) { s.calls.stop(); return s.calls.view(), nil }))
 	m.HandleFunc("GET /api/clock", s.free(func(r *http.Request) (any, error) {
 		d, err := clockOffset(ntpHosts)
 		if err != nil {

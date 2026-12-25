@@ -31,4 +31,4 @@ To build from source
 Install Go 1.27, then run:
   set GOOS=windows
   set GOARCH=386
-  go build -trimpath -ldflags "-s -w -H windowsgui" -o HamFieldLauncher.exe .
+  go build -trimpath -buildvcs=false -ldflags "-H windowsgui" -o HamFieldLauncher.exe .

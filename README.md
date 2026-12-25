@@ -7,6 +7,7 @@ One window for ham radio in the field on Windows, made for RACES, POTA and SOTA.
 - Finds the ham programs on the PC and starts them, one at a time or as a kit
 - UTC and local time, National Weather Service forecast, alerts and radar, band conditions
 - Live map of POTA and SOTA stations
+- Callsign lookup for US amateur and GMRS licenses, with FCC lists saved for offline use
 - ICS-309 net log, contact log with ADIF export, checklists, frequencies, grid tools
 - Checks programs for updates every two weeks, and keeps itself up to date
 - Keeps working offline with the last data it loaded

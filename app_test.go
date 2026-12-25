@@ -1,18 +1,23 @@
 package main
 
 import (
+	"archive/zip"
+	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -568,5 +573,127 @@ func TestUpdateAfterMove(t *testing.T) {
 	}
 	if !s.pending() {
 		t.Error("the download was thrown away")
+	}
+}
+
+// ulsZip makes a file in the form the FCC publishes.
+func ulsZip(t testing.TB, files map[string]string) []byte {
+	var b bytes.Buffer
+	z := zip.NewWriter(&b)
+	for n, s := range files {
+		w, err := z.Create(n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.Write([]byte(s))
+	}
+	z.Close()
+	return b.Bytes()
+}
+
+func TestCallsigns(t *testing.T) {
+	soon, gone, long := time.Now().AddDate(3, 0, 0).Format("01/02/2006"), time.Now().AddDate(0, -3, 0).Format("01/02/2006"), "01/02/2009"
+	hd := func(id, call, status, service, ends string) string {
+		return "HD|" + id + "|||" + call + "|" + status + "|" + service + "|05/06/2020|" + ends + "|||||\r\n"
+	}
+	en := func(id, call, org, first, last, city string) string {
+		return "EN|" + id + "|||" + call + "|L|L001|" + org + "|" + first + "||" + last + "||||a@b.c|1 Secret St|" + city + "|CO|802021234|||||\r\n"
+	}
+	ham := ulsZip(t, map[string]string{
+		"HD.dat": hd("1", "K0TST", "E", "HA", gone) + hd("2", "K0TST", "A", "HV", soon) + hd("3", "W0OLD", "E", "HA", long) + hd("4", "W0CAN", "C", "HA", soon) + hd("5", "W0CLB", "A", "HA", soon) + hd("6", "W0EXP", "E", "HA", gone) + "HD|broken\r\nrest of it|x\r\n",
+		"EN.dat": en("1", "K0TST", "Before, A", "A", "Before", "Pueblo") + en("2", "K0TST", "Op, Test", "Test", "Op", "Denver") + en("5", "W0CLB", "Radio Club", "", "", "Ca\xf1on City") + en("6", "W0EXP", "", "Old", "Timer", "Limon"),
+		"AM.dat": "AM|2|||K0TST|E|A|10||||||||||\r\nAM|5|||W0CLB||D|10|K0TST|||||||||Op, Test\r\n",
+	})
+	var many, who strings.Builder
+	for i := range 3000 {
+		many.WriteString(hd(strconv.Itoa(100+i), fmt.Sprintf("WRX%c%03d", 'A'+i%26, i/26), "A", "ZA", soon))
+		who.WriteString(en(strconv.Itoa(100+i), "", "", "First"+strconv.Itoa(i), "Last", "Town"))
+	}
+	gmrs := ulsZip(t, map[string]string{"HD.dat": many.String(), "EN.dat": who.String()})
+	online := true
+	src := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/uls/l_amat.zip":
+			w.Write(ham)
+		case r.URL.Path == "/uls/l_gmrs.zip":
+			w.Write(gmrs)
+		case !online:
+			w.WriteHeader(503)
+		case r.URL.Path == "/W1NEW/json":
+			io.WriteString(w, `{"status":"VALID","type":"PERSON","current":{"callsign":"W1NEW","operClass":"GENERAL"},"trustee":{"callsign":"","name":""},"name":"NEW HAM","address":{"line1":"1 Secret St","line2":"NEWINGTON, CT 06111","attn":""},"otherInfo":{"grantDate":"12/01/2026","expiryDate":"12/01/2036","ulsUrl":"http://wireless2.fcc.gov/x"}}`)
+		default:
+			io.WriteString(w, `{"status":"INVALID"}`)
+		}
+	}))
+	defer src.Close()
+	fccBase, callookURL = src.URL+"/uls/", src.URL+"/"
+	dir := t.TempDir()
+	c := newCallbook(dir, newFeeds(dir))
+	find := func(q string) callAnswer {
+		t.Helper()
+		a, err := c.lookup(q)
+		if err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+		return a
+	}
+	if a := find("WRXA001"); a.Need != "gmrs" || a.Exact {
+		t.Errorf("GMRS without a list: %+v", a)
+	}
+	if a := find("w1new"); !a.Exact || a.Found[0].Class != "General" || a.Found[0].State != "CT" || a.Found[0].Page != "https://wireless2.fcc.gov/x" || a.Source != "callook" {
+		t.Errorf("callook: %+v", a)
+	}
+	for _, k := range []string{"ham", "gmrs"} {
+		if err := c.start(k); err != nil {
+			t.Fatal(err)
+		}
+		for range 500 {
+			c.mu.Lock()
+			busy := c.busy
+			c.mu.Unlock()
+			if busy == "" {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	if c.problem != "" || c.lists["ham"].Count != 3 || c.lists["gmrs"].Count != 3000 {
+		t.Fatalf("lists: %s %+v", c.problem, c.lists)
+	}
+	online = false
+	if l := find("k0tst/p").Found[0]; !l.Active || l.Name != "Test Op" || l.Class != "Extra" || l.City != "Denver" || l.Zip != "80202" || !strings.HasSuffix(l.Page, "=2") {
+		t.Errorf("K0TST: %+v", l)
+	}
+	if l := find("W0CLB").Found[0]; l.Name != "Radio Club" || l.City != "Cañon City" || l.Trustee != "Op, Test K0TST" {
+		t.Errorf("club: %+v", l)
+	}
+	if l := find("W0EXP").Found[0]; l.Active {
+		t.Errorf("expired: %+v", l)
+	}
+	for _, q := range []string{"W0OLD", "W0CAN", "WRXA999", "VE3ABC"} {
+		if a := find(q); len(a.Found) != 0 {
+			t.Errorf("%s: %+v", q, a)
+		}
+	}
+	for i := range 3000 { // every place in the file, first and last included
+		q := fmt.Sprintf("WRX%c%03d", 'A'+i%26, i/26)
+		if a := find(q); !a.Exact || a.Found[0].Name != "First"+strconv.Itoa(i)+" Last" {
+			t.Fatalf("%s: %+v", q, a)
+		}
+	}
+	if a := find("WRXB"); len(a.Found) != maxMatches || !a.More || a.Found[0].Call != "WRXB000" {
+		t.Errorf("part of a call: %+v", a)
+	}
+	if _, err := c.lookup("../x"); err == nil {
+		t.Error("nonsense was looked up")
+	}
+	if b, _ := os.ReadFile(c.path("ham")); bytes.Contains(b, []byte("Secret")) {
+		t.Error("a street address was saved")
+	}
+	if left, _ := filepath.Glob(filepath.Join(c.dir, "*.zip")); left != nil {
+		t.Error("the download was left behind")
+	}
+	if n := newCallbook(dir, newFeeds(dir)); n.lists["gmrs"].Count != 3000 {
+		t.Error("the lists were forgotten")
 	}
 }
