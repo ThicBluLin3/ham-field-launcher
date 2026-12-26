@@ -62,7 +62,7 @@ func (s *server) handler() http.Handler {
 	m.HandleFunc("GET /api/state", s.api(func(r *http.Request) (any, error) {
 		return map[string]any{"version": version, "dataDir": s.store.dir, "settings": s.store.Conf.Settings,
 			"channels": orEmpty(s.store.Conf.Channels), "checklists": s.store.Conf.Checklists, "net": s.store.Net, "qso": s.store.QSOs,
-			"clubs": orEmpty(s.store.Conf.Clubs), "myClub": s.store.Conf.MyClub}, nil
+			"clubs": orEmpty(s.store.Conf.Clubs), "myClub": s.store.Conf.MyClub, "forms": s.store.Forms}, nil
 	}))
 	m.HandleFunc("GET /api/programs", s.api(func(r *http.Request) (any, error) { return listPrograms(s.store.Conf.Programs, s.scan.all()), nil }))
 	m.HandleFunc("GET /api/apps", s.free(func(r *http.Request) (any, error) {
@@ -124,6 +124,7 @@ func (s *server) handler() http.Handler {
 	}))
 	s.clubRoutes(m)
 	s.offlineRoutes(m)
+	s.formRoutes(m)
 	m.HandleFunc("POST /api/net", s.api(s.netLog))
 	m.HandleFunc("POST /api/qso", s.api(s.qsoLog))
 

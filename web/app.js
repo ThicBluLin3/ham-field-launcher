@@ -3,6 +3,7 @@ import { SpotMap } from "./map.js";
 import { RadarMap, stamp } from "./radar.js";
 import { plan, autoDone, licenses, uses, radios } from "./guide.js";
 import { rigs, boxes, findRig, findBox, needsBox, setup } from "./rigs.js";
+import { formsPage } from "./formspage.js";
 import { frequencies, phone, weatherRadio, timeStations, bandGuide } from "./reference.js";
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -109,12 +110,14 @@ const menuLines = ["launch", "weather", "contacts", "ref", "setup"]; // a line g
 const pages = {
   start: ["Getting started", startPage], rig: ["Radio setup", rigPage],
   launch: ["Launch", launchPage], offline: ["Go offline", offlinePage], pc: ["This PC", pcPage], updates: ["Updates", updatesPage], weather: ["Weather", weatherPage], bands: ["Bands", bandsPage], spots: ["Spots", spotsPage],
-  calls: ["Callsigns", callsPage], contacts: ["Contacts", contactsPage], net: ["Net log", netPage], lists: ["Checklists", listsPage], ref: ["Frequencies", refPage], club: ["Club files", clubPage], tools: ["Calculators", toolsPage], setup: ["Setup", setupPage], help: ["Get help", helpPage],
+  calls: ["Callsigns", callsPage], contacts: ["Contacts", contactsPage], net: ["Net log", netPage], forms: ["ICS forms", () => ics.draw()], lists: ["Checklists", listsPage], ref: ["Frequencies", refPage], club: ["Club files", clubPage], tools: ["Calculators", toolsPage], setup: ["Setup", setupPage], help: ["Get help", helpPage],
 };
 $("nav").innerHTML = `<p class="brand"><b>Let's Play Radio</b>Ham radio made easy</p>` + Object.entries(pages).map(([k, [n]]) => `${menuLines.includes(k) ? "<hr>" : ""}<button data-t="${k}">${n}</button>`).join("");
 on("button", "click", e => go(e.target.dataset.t), $("nav"));
+const ics = formsPage({ $, esc, api, on, ask: (...a) => ask(...a), sure: (...a) => sure(...a), toast, page, dlg, run, go: t => go(t), get S() { return S; }, get tab() { return tab; } });
 const navGuide = () => { $("nav [data-t=start]").hidden = !!S.settings.guide?.hidden; };
 function go(t) {
+  if (t === "forms" && tab === "forms") ics.home(); // back to the list
   if (t !== tab) { editNet = null; editQSO = null; }
   tab = t;
   document.querySelectorAll("nav button").forEach(b => b.dataset.t === t ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
@@ -584,7 +587,7 @@ function netPage() {
   <button class="btn main">${e ? "Save changes" : "Log it"}</button>${e ? `<button type="button" class="btn" id="cancel">Cancel</button><button type="button" class="btn bad" id="del">Delete</button>` : ""}</div>
   ${e ? "" : `<p class="small dim" style="margin:8px 0 0">Press Enter to log. The time is stamped for you.</p>`}</form>
   ${l.entries.length ? `<div class="scroll"><table><tr><th>Time (${l.utc ? "UTC" : "local"})</th><th>From</th><th>Msg</th><th>To</th><th>Msg</th><th>Message</th><th></th></tr>${[...l.entries].reverse().map(x => `<tr><td class="n">${t(new Date(x.time))}</td><td><b>${esc(x.from)}</b></td><td>${esc(x.fromMsg)}</td><td><b>${esc(x.to)}</b></td><td>${esc(x.toMsg)}</td><td>${esc(x.text)}</td><td><button class="link" data-e="${x.id}">Edit</button></td></tr>`).join("")}</table></div>
-  <div class="row"><a class="btn" target="_blank" href="/export/ics309.html">Print or save as PDF</a><a class="btn" download href="/export/ics309.csv">Save for Excel</a><button class="btn" id="new">Start a new log</button></div>` : ""}`;
+  <div class="row"><a class="btn" target="_blank" href="/export/ics309.html">Print or save as PDF</a><a class="btn" download href="/export/ics309.csv">Save for Excel</a><button class="btn" id="form309">Make an ICS-309 to email</button><button class="btn" id="new">Start a new log</button></div>` : ""}`;
   const f = $("#ent"), h = $("#head");
   h.onsubmit = x => x.preventDefault();
   h.onchange = run(async x => { const d = Object.fromEntries(new FormData(h)); d.utc = !!d.utc; S.net = await api("net", { do: "head", head: d }); if (x.target.name === "utc") netPage(); });
@@ -596,6 +599,7 @@ function netPage() {
   on("[data-e]", "click", x => { editNet = l.entries.find(y => y.id === x.target.dataset.e); netPage(); page.scrollTop = 0; });
   on("#cancel", "click", () => { editNet = null; netPage(); });
   on("#del", "click", () => sure("Delete this entry?", "It will be removed from the net log.", "Delete", async () => { S.net = await api("net", { do: "delete", entry: { id: e.id } }); editNet = null; netPage(); }));
+  on("#form309", "click", async () => { go("forms"); await ics.start("309"); });
   on("#new", "click", () => sure("Start a new net log?", "The current log moves to the “old logs” folder. Print or save it first if your agency needs a copy.", "Start a new log", async () => { S.net = await api("net", { do: "new" }); editNet = null; netPage(); }));
 }
 
@@ -936,7 +940,7 @@ function me() {
 const every = (min, f) => setInterval(f, min * 6e4);
 const conditions = async () => { await Promise.all([load("weather"), load("bands"), load("space")]); for (const t of ["launch", "weather", "bands", "offline"]) if (!dlg.open) redraw(t); };
 try {
-  S = await api("state"); me(); tick(); programs = await api("programs"); navGuide(); go(S.settings.callsign ? "launch" : "start");
+  S = await api("state"); me(); tick(); ics.badge(); programs = await api("programs"); navGuide(); go(S.settings.callsign ? "launch" : "start");
   loadUpdates(); loadSelf(); setTimeout(loadPrograms, 6000); setTimeout(loadPrograms, 25000); // pick up what the search of the drives finds
   checkClock(); conditions();
   setInterval(() => api("ping", {}).catch(() => { }), 20000);

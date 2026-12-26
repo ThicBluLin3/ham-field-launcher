@@ -85,6 +85,16 @@ func shellOpen(path, args, dir string) error {
 	return err
 }
 
+// showFile opens the folder a file is in, with the file selected.
+func showFile(path string) error {
+	return shellOpen(filepath.Join(os.Getenv("SystemRoot"), "explorer.exe"), `/select,"`+path+`"`, "")
+}
+
+func documentsDir() string {
+	p, _ := windows.KnownFolderPath(windows.FOLDERID_Documents, 0)
+	return p
+}
+
 type openFileName struct {
 	size                         uint32
 	owner, instance              uintptr

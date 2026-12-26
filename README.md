@@ -16,6 +16,7 @@ One window for ham radio in the field on Windows, made for RACES and POTA.
 - UTC and local time, National Weather Service forecast, alerts and radar, band conditions
 - Live map of POTA stations
 - Callsign lookup for US amateur and GMRS licenses, with FCC lists saved for offline use
+- ICS forms 213, 214, 205, 205A, 211 and 309: start with the incident and your details filled in, take channels and net log entries, make a PDF, go out through your own mail app, wait in a list while offline, and open in flmsg (all but the 211)
 - ICS-309 net log, contact log with ADIF export, checklists, frequencies, grid tools
 - Checks programs for updates every two weeks, and keeps itself up to date
 - Keeps working offline with the last data it loaded
