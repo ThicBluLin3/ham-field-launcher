@@ -20,6 +20,8 @@ One window for ham radio in the field on Windows, made for RACES and POTA.
 - Checks programs for updates every two weeks, and keeps itself up to date
 - Keeps working offline with the last data it loaded
 
+The phone version is in [docs/forms](docs/forms). It has the ICS forms, live POTA spots, a contact log with ADIF export, channels and checklists. It is a web page that can be added to the Home Screen, works with no signal, and sends the PDF through the phone's own mail app. `calc.js`, `forms.js` and `pdf.js` there are copies of the ones in `web`, and `go test .` checks that they match.
+
 ## Get it
 
 Download [HamFieldLauncher.zip](https://github.com/ThicBluLin3/ham-field-launcher/raw/main/HamFieldLauncher.zip), unzip it and run `HamFieldLauncher.exe`. It needs Windows 10 or 11, 32-bit or 64-bit. The program is not signed, so Windows may ask before running it. If Windows names a virus or a Trojan instead, do not run it, and please [open an issue](https://github.com/ThicBluLin3/ham-field-launcher/issues).

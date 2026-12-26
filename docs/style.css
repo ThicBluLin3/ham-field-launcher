@@ -49,6 +49,8 @@ p{margin:0 0 14px;max-width:64ch}
 .pair.flip{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}
 .pair h2{margin-bottom:18px}
 .shot{border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.phone .shot{max-width:340px;margin-inline:auto;border-radius:18px}
+.slab .status,.phone .status{color:#fff;text-decoration:none}.phone .status:hover{background:#b6552a}
 .small{font-size:15px;color:var(--dim)}
 .deep{background:var(--deep);color:#fff}.deep a{color:var(--sun)}.deep .small{color:#cdbba4}.deep .shot{border-color:#5d493a}
 .does{columns:2;column-gap:clamp(32px,6vw,96px);margin:36px 0 0}
