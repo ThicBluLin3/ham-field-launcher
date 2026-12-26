@@ -1,8 +1,10 @@
-// The phone version: the ICS forms, with channels and checklists in radio.js. What is on each form, its PDF and its
+// The phone version: the ICS forms, with channels and checklists in radio.js,
+// and POTA spots and contacts in field.js. What is on each form, its PDF and its
 // text come from forms.js, which is the same file the PC program uses.
 // Everything typed stays in this browser until the user sends it.
 import { kinds, formNo, blank, rows, stamp, when, textOf, pdfOf, fileName, subject, fromChannel } from "./forms.js";
 import { radioPages } from "./radio.js";
+import { fieldPages } from "./field.js";
 
 const $ = (s, e = document) => e.querySelector(s), page = $("#page"), dlg = $("#dlg");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -40,7 +42,7 @@ const back = () => { if (deep) history.back(); else go("", true); };
 addEventListener("hashchange", () => { if (dlg.open) dlg.close(); draw(); });
 function draw() {
   const at = here(), f = at.startsWith("form/") && find(at.slice(5));
-  if (f) editor(f); else if (at === "details") aboutYou(); else if (!radio.draw(at)) home();
+  if (f) editor(f); else if (at === "details") aboutYou(); else if (!radio.draw(at) && !ground.draw(at)) home();
   scrollTo(0, 0); page.focus({ preventScroll: true });
 }
 function top(title, sub, isHome) {
@@ -65,16 +67,16 @@ const stateOf = f => f.state === "sent" ? `<span class="Good">Sent ${esc(when(st
 const use = k => k === "309" ? "Log the messages on a net, with their times." : kinds[k].use; // the phone has no separate net log
 const heading = f => `${formNo(f.kind)} ${kinds[f.kind].name.toLowerCase()}`;
 function home() {
-  top("ICS forms", "Let's Play Radio", true);
+  top("Let's Play Radio", "Ham radio made easy", true);
   const un = waiting(), known = details.name || details.call || details.inc, list = [...forms].sort((a, b) => b.changed.localeCompare(a.changed));
   page.innerHTML = `${un.length ? `<section class="alert"><b>${some(un.length, "form")} waiting to be sent.</b> ${navigator.onLine ? "Your phone looks to be online." : "Your phone is offline. Winlink and fldigi still work by radio."}<div class="row">${un.map(f => `<button class="btn" data-send="${esc(f.id)}">Send ${formNo(f.kind)}</button>`).join("")}</div></section>` : ""}
   <div id="install"></div>
   <ul class="items"><li><button class="item" id="details"><b>${known ? esc([details.inc, details.call || details.name].filter(Boolean).join(", ")) : "Your details and this activation"}</b><span>${known ? "Every new form starts with these details. Change them here." : "Fill this in once, and every new form starts with it."}</span></button></li></ul>
-  ${radio.tiles()}
+  <div class="tiles">${ground.tiles()}${radio.tiles()}</div>
   ${list.length ? `<h2>Your forms</h2><ul class="items">${list.map(f => `<li><button class="item" data-f="${esc(f.id)}"><b>${esc(heading(f))}</b><span>${esc([f.data.inc, kinds[f.kind].about(f.data)].filter(Boolean).join(", "))}</span>${stateOf(f)}</button></li>`).join("")}</ul>` : ""}
   <h2>Start a form</h2><ul class="items">${order.map(k => `<li><button class="item" data-new="${k}"><b>${formNo(k)} ${esc(kinds[k].name.toLowerCase())}</b><span>${esc(use(k))}</span></button></li>`).join("")}</ul>
   <p class="small dim" id="ready"></p>
-  <p class="small dim">Your forms and lists are kept in this browser on this phone, and nowhere else. Clearing the browser's data removes them, so send or save the forms that matter.</p>
+  <p class="small dim">Your forms, contacts and lists are kept in this browser on this phone, and nowhere else. Clearing the browser's data removes them, so send or save what matters.</p>
   <p class="small dim">The layouts follow FEMA's forms, and the usual ARES and RACES layout for the ICS-309. Check whether your agency requires its own.</p>`;
   on("#details", "click", () => go("details")); on("[data-go]", "click", e => go(e.currentTarget.dataset.go));
   on("[data-f]", "click", e => go("form/" + e.currentTarget.dataset.f));
@@ -100,7 +102,7 @@ addEventListener("appinstalled", () => { offer = null; install(); });
 function install() {
   const n = $("#install"); if (!n) return;
   n.innerHTML = installed() || !(apple || offer) ? "" : `<section class="panel"><p><b>Add this to your Home Screen ${forms.length ? "" : "first"}</b></p>${apple
-    ? `<p>In Safari, tap Share, then Add to Home Screen. On newer iPhones, Share is behind the three dots, and "Open as Web App" should be on.</p><p>Then use it from the Home Screen. An iPhone may erase what you type in Safari after a week without a visit, and forms you start in Safari do not move across.</p>`
+    ? `<p>In Safari, tap Share, then Add to Home Screen. On newer iPhones, Share is behind the three dots, and "Open as Web App" should be on.</p><p>Then use it from the Home Screen. An iPhone may erase what you type in Safari after a week without a visit, and what you start in Safari does not move across.</p>`
     : `<p>It opens like any other app, and works with no signal.</p><button class="btn main" id="add">Add it</button>`}</section>`;
   on("#add", "click", async () => { const o = offer; offer = null; await o.prompt(); install(); }, n);
 }
@@ -207,8 +209,9 @@ dlg.addEventListener("close", () => { if (!dlg.open) shut(); });
 
 // ---- PDF and email ----------------------------------------------------------------
 const fileOf = f => new File([pdfOf(f)], fileName(f) + ".pdf", { type: "application/pdf" });
-function keep(f) {
-  const file = fileOf(f), a = document.createElement("a"), url = URL.createObjectURL(file);
+const keep = f => download(fileOf(f));
+function download(file) {
+  const a = document.createElement("a"), url = URL.createObjectURL(file);
   a.href = url; a.download = file.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 const people = s => s.split(/[,;\s]+/).filter(Boolean);
@@ -252,8 +255,13 @@ function send(f) {
 addEventListener("online", () => { const n = waiting().length; if (n) toast(`You look to be back online, with ${some(n, "form")} waiting to be sent.`); if (!here() && !dlg.open) home(); });
 addEventListener("offline", () => { if (!here() && !dlg.open) home(); });
 const radio = radioPages({ $, esc, on, page, dlg, sheet, toast, go, back, top, read, put, some });
+const ground = fieldPages({
+  $, esc, on, page, dlg, sheet, toast, go, back, top, read, put, some, here,
+  details: change => { if (!change) return details; const next = { ...details, ...change }; if (!put(KD, next)) return false; return details = next; },
+  share: { can: file => !!navigator.canShare?.({ files: [file] }), send: file => navigator.share({ files: [file], title: file.name }), save: download },
+});
 addEventListener("storage", e => { // changed in another window
   if (e.key && !e.key.startsWith("ics.")) return;
-  forms = load(); details = read(KD) || {}; radio.load(); if (!dlg.open) draw();
+  forms = load(); details = read(KD) || {}; radio.load(); ground.load(); if (!dlg.open) draw();
 });
 draw();
