@@ -1,0 +1,16 @@
+{
+ "name": "ICS forms - Let's Play Radio",
+ "short_name": "ICS forms",
+ "description": "Fill in ICS forms on your phone, with or without a signal, and send them with your own mail app.",
+ "id": "/forms/",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#efece5",
+ "theme_color": "#1f3429",
+ "icons": [
+  {"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
+  {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"},
+  {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+ ]
+}
