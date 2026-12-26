@@ -2,6 +2,8 @@
 
 **Ham radio made easy.** It used to be called Ham Field Launcher, and the files still carry that name.
 
+Maintained by Adam Watson, N4AKW. Website: [letsplayradio.com](https://letsplayradio.com)
+
 One window for ham radio in the field on Windows, made for RACES and POTA.
 
 - Getting started page: three questions give a new ham an ordered plan, with one-press installs
