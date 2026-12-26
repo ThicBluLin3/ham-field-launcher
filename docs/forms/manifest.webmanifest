@@ -1,7 +1,7 @@
 {
- "name": "ICS forms - Let's Play Radio",
- "short_name": "ICS forms",
- "description": "Fill in ICS forms on your phone, with or without a signal, and send them with your own mail app.",
+ "name": "Let's Play Radio",
+ "short_name": "Let's Play Radio",
+ "description": "POTA spots, a contact log, checklists and ICS forms on your phone, with or without a signal.",
  "id": "/forms/",
  "start_url": "./",
  "scope": "./",

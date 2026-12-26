@@ -16,10 +16,10 @@ import (
 // The phone version of the forms lives on the website, in docs/forms. It has
 // its own copies of the files it shares with the program.
 func TestPhoneFormsMatchProgram(t *testing.T) {
-	for _, name := range []string{"forms.js", "pdf.js"} {
+	for _, name := range []string{"calc.js", "forms.js", "pdf.js"} {
 		ours, err := os.ReadFile(filepath.Join("web", name))
 		if errors.Is(err, fs.ErrNotExist) {
-			t.Skip("the program has no ICS forms yet") // they arrive with 0.7.0
+			continue // the program's ICS forms arrive with 0.7.0
 		}
 		phone, err2 := os.ReadFile(filepath.Join("docs", "forms", name))
 		if err != nil || err2 != nil {

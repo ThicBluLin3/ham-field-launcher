@@ -86,6 +86,6 @@ export function radioPages(app) {
   return {
     load, pick, any: () => R.channels.length > 0,
     draw(at) { if (at === "channels") channels(); else if (at.startsWith("list/") && find(at.slice(5))) list(at.slice(5)); else if (at === "lists" || at.startsWith("list/")) lists(); else return false; return true; },
-    tiles: () => `<div class="tiles"><button class="item" data-go="channels"><b>Channels</b><span>${R.channels.length ? `${R.channels.length} saved` : "Your repeaters"}</span></button><button class="item" data-go="lists"><b>Checklists</b><span>${some(R.lists.length, "list")}</span></button></div>`,
+    tiles: () => `<button class="item" data-go="channels"><b>Channels</b><span>${R.channels.length ? `${R.channels.length} saved` : "Your repeaters"}</span></button><button class="item" data-go="lists"><b>Checklists</b><span>${some(R.lists.length, "list")}</span></button>`,
   };
 }
