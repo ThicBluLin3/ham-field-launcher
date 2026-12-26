@@ -93,3 +93,5 @@ fieldset{border:0;padding:0;margin:0 0 16px}legend{font-weight:600;padding:0;mar
 .setup{border-left:3px solid var(--line);padding:2px 0 2px 12px;margin:0 0 12px}.setup table,.tips table{width:auto}.tips{max-width:760px;margin-bottom:14px}
 [data-theme=night] .kit{background:#2b5a40;color:#f3f8f1}
 .plain{margin:0 0 14px;padding-left:20px;max-width:70ch}.plain li{margin-bottom:7px}
+legend.in{float:left;width:100%}legend.in+.row{clear:both}.bar{margin-bottom:14px}.fill td{padding:4px}.two{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end}.pickchans{max-height:46vh;overflow:auto}.pickchans .check{padding:4px 0}
+.ways{display:grid;grid-template-columns:auto 1fr;gap:10px 14px;align-items:center}.warnline{border-left:4px solid var(--warnbg);padding-left:10px;margin:0}

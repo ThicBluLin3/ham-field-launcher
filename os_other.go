@@ -26,6 +26,8 @@ func pickFile() (string, error)         { return "", errors.New("only on Windows
 func messageBox(string, string)         {}
 func openWindow(string, string)         {}
 func shellOpen(path, _, _ string) error { return nil }
+func showFile(string) error             { return nil }
+func documentsDir() string              { return "" }
 
 func registryApps() []App { return nil }
 func storeApps() []App    { return nil }

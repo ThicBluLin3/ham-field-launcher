@@ -118,17 +118,18 @@ type QSOLog struct {
 }
 
 type Store struct {
-	mu   sync.Mutex
-	dir  string
-	Conf Config
-	Net  NetLog
-	QSOs QSOLog
+	mu    sync.Mutex
+	dir   string
+	Conf  Config
+	Net   NetLog
+	QSOs  QSOLog
+	Forms FormBook
 }
 
 func openStore(dir string) (*Store, error) {
 	s := &Store{dir: dir}
 	s.Conf.Settings.Theme = "day"
-	for name, v := range map[string]any{"settings.json": &s.Conf, "netlog.json": &s.Net, "contacts.json": &s.QSOs} {
+	for name, v := range map[string]any{"settings.json": &s.Conf, "netlog.json": &s.Net, "contacts.json": &s.QSOs, "forms.json": &s.Forms} {
 		if err := loadJSON(filepath.Join(dir, name), v); err != nil {
 			return nil, err
 		}
@@ -146,6 +147,7 @@ func openStore(dir string) (*Store, error) {
 			s.QSOs.Program = "POTA"
 		}
 	}
+	s.Forms.Forms = orEmpty(s.Forms.Forms)
 	if s.Conf.Settings.Updates != "auto" {
 		s.Conf.Settings.Updates = "manual"
 	}
