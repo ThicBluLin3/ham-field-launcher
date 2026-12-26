@@ -1,7 +1,7 @@
 // Keeps a copy of the pages on the phone, so they open with no signal.
 // version is made from the files below. "go test ." says what it should be
 // after a change, because phones fetch the files again only when it changes.
-const version = "2854dfb6b5";
+const version = "7cadd6dc6e";
 const files = ["index.html", "app.css", "app.js", "forms.js", "pdf.js", "radio.js", "field.js", "calc.js", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png", "../icon.svg", "../fonts/barlow-latin-400-normal.woff2", "../fonts/barlow-latin-600-normal.woff2", "../fonts/barlow-semi-condensed-latin-600-normal.woff2"];
 const mine = "ics-forms-", name = mine + version;
 
