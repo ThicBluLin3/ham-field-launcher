@@ -1,7 +1,8 @@
-// The phone version of the ICS forms. What is on each form, its PDF and its
+// The phone version: the ICS forms, with channels and checklists in radio.js. What is on each form, its PDF and its
 // text come from forms.js, which is the same file the PC program uses.
 // Everything typed stays in this browser until the user sends it.
-import { kinds, formNo, blank, rows, stamp, when, textOf, pdfOf, fileName, subject } from "./forms.js";
+import { kinds, formNo, blank, rows, stamp, when, textOf, pdfOf, fileName, subject, fromChannel } from "./forms.js";
+import { radioPages } from "./radio.js";
 
 const $ = (s, e = document) => e.querySelector(s), page = $("#page"), dlg = $("#dlg");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -39,7 +40,7 @@ const back = () => { if (deep) history.back(); else go("", true); };
 addEventListener("hashchange", () => { if (dlg.open) dlg.close(); draw(); });
 function draw() {
   const at = here(), f = at.startsWith("form/") && find(at.slice(5));
-  if (f) editor(f); else if (at === "details") aboutYou(); else home();
+  if (f) editor(f); else if (at === "details") aboutYou(); else if (!radio.draw(at)) home();
   scrollTo(0, 0); page.focus({ preventScroll: true });
 }
 function top(title, sub, isHome) {
@@ -69,12 +70,13 @@ function home() {
   page.innerHTML = `${un.length ? `<section class="alert"><b>${some(un.length, "form")} waiting to be sent.</b> ${navigator.onLine ? "Your phone looks to be online." : "Your phone is offline. Winlink and fldigi still work by radio."}<div class="row">${un.map(f => `<button class="btn" data-send="${esc(f.id)}">Send ${formNo(f.kind)}</button>`).join("")}</div></section>` : ""}
   <div id="install"></div>
   <ul class="items"><li><button class="item" id="details"><b>${known ? esc([details.inc, details.call || details.name].filter(Boolean).join(", ")) : "Your details and this activation"}</b><span>${known ? "Every new form starts with these details. Change them here." : "Fill this in once, and every new form starts with it."}</span></button></li></ul>
+  ${radio.tiles()}
   ${list.length ? `<h2>Your forms</h2><ul class="items">${list.map(f => `<li><button class="item" data-f="${esc(f.id)}"><b>${esc(heading(f))}</b><span>${esc([f.data.inc, kinds[f.kind].about(f.data)].filter(Boolean).join(", "))}</span>${stateOf(f)}</button></li>`).join("")}</ul>` : ""}
   <h2>Start a form</h2><ul class="items">${order.map(k => `<li><button class="item" data-new="${k}"><b>${formNo(k)} ${esc(kinds[k].name.toLowerCase())}</b><span>${esc(use(k))}</span></button></li>`).join("")}</ul>
   <p class="small dim" id="ready"></p>
-  <p class="small dim">Your forms are kept in this browser on this phone, and nowhere else. Clearing the browser's data removes them, so send or save the ones that matter.</p>
+  <p class="small dim">Your forms and lists are kept in this browser on this phone, and nowhere else. Clearing the browser's data removes them, so send or save the forms that matter.</p>
   <p class="small dim">The layouts follow FEMA's forms, and the usual ARES and RACES layout for the ICS-309. Check whether your agency requires its own.</p>`;
-  on("#details", "click", () => go("details"));
+  on("#details", "click", () => go("details")); on("[data-go]", "click", e => go(e.currentTarget.dataset.go));
   on("[data-f]", "click", e => go("form/" + e.currentTarget.dataset.f));
   on("[data-new]", "click", e => start(e.currentTarget.dataset.new));
   on("[data-send]", "click", e => send(find(e.currentTarget.dataset.send)));
@@ -106,6 +108,8 @@ let kept = false;
 function ready() { const n = $("#ready"); if (n) n.textContent = kept ? "Ready to use with no signal." : "serviceWorker" in navigator ? "Not ready to use with no signal yet. Keep this open for a moment while you are online." : "This browser can't open the forms with no signal."; }
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js").catch(() => { });
+  // A newer version has arrived. Show it now if nothing is open, or next time.
+  if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener("controllerchange", () => { if (!here() && !dlg.open) location.reload(); }, { once: true });
   navigator.serviceWorker.ready.then(() => { kept = true; ready(); });
 }
 
@@ -160,7 +164,8 @@ function table(f, t, box) {
   const cards = list.map(card); if (log(t)) cards.reverse();
   box.innerHTML = `<h2>${esc(t.title)}</h2>${quick ? `<form class="quick"><label>What just happened?<input name="note" autocomplete="off" maxlength="1000" enterkeyhint="done"></label><button class="btn main">Add</button></form>` : ""}
   ${log(t) && (quick || list.length > 1) ? `<p class="small dim">${[quick && "The time is added for you.", list.length > 1 && "Newest first here, oldest first on the form."].filter(Boolean).join(" ")}</p>` : ""}
-  ${cards.length ? `<ul class="items">${cards.join("")}</ul>` : ""}${quick ? "" : `<p><button class="btn wide" data-add>Add ${esc(aOne(t.one))}</button></p>`}`;
+  ${cards.length ? `<ul class="items">${cards.join("")}</ul>` : ""}${quick ? "" : `<p><button class="btn wide" data-add>Add ${esc(aOne(t.one))}</button></p>`}${t.key === "ch" ? `<p><button class="btn wide" data-mine>${radio.any() ? "Add from your channels" : "Save your channels or add a club's"}</button></p>` : ""}`;
+  on("[data-mine]", "click", () => radio.any() ? radio.pick(c => list.some(r => r.name === c.name), l => { list.push(...l.map(c => ({ mode: "", ...fromChannel(c) }))); touched(f); table(f, t, box); toast(`Added ${some(l.length, "channel")}.`); }) : go("channels"), box);
   on("[data-i]", "click", e => line(f, t, list[e.currentTarget.dataset.i], box), box);
   on("[data-add]", "click", () => fresh(f, t, box), box);
   on("form", "submit", e => { e.preventDefault(); const what = e.target.note.value.trim(); if (!what) return; list.push({ when: stamp(new Date(), f.data.utc), what }); touched(f); table(f, t, box); $("[name=note]", box).focus(); }, box);
@@ -246,8 +251,9 @@ function send(f) {
 // ---- keeping up ---------------------------------------------------------------------
 addEventListener("online", () => { const n = waiting().length; if (n) toast(`You look to be back online, with ${some(n, "form")} waiting to be sent.`); if (!here() && !dlg.open) home(); });
 addEventListener("offline", () => { if (!here() && !dlg.open) home(); });
+const radio = radioPages({ $, esc, on, page, dlg, sheet, toast, go, back, top, read, put, some, here });
 addEventListener("storage", e => { // changed in another window
-  if (e.key && e.key !== KD && !e.key.startsWith(K)) return;
-  forms = load(); details = read(KD) || {}; if (!dlg.open) draw();
+  if (e.key && !e.key.startsWith("ics.")) return;
+  forms = load(); details = read(KD) || {}; radio.load(); if (!dlg.open) draw();
 });
 draw();
