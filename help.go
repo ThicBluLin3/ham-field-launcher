@@ -56,7 +56,7 @@ func lastLines(path string, n int) []string {
 // launcher never sends it anywhere.
 func (s *server) helpReport() string {
 	s.store.mu.Lock()
-	c, clubs := s.store.Conf.Settings, len(s.store.Conf.Clubs)
+	c := s.store.Conf.Settings
 	s.store.mu.Unlock()
 	s.up.mu.Lock()
 	st := s.up.st
@@ -74,10 +74,6 @@ func (s *server) helpReport() string {
 	}
 	if c.GPS.Port != "" {
 		line("GPS: %s", private(c.GPS.Name, c))
-	}
-
-	if clubs > 0 {
-		line("Club files: %d", clubs)
 	}
 
 	byID := map[string]UpdateItem{}

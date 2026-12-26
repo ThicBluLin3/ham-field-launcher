@@ -54,14 +54,12 @@ type Channel struct {
 	Freq string `json:"freq"`
 	Tone string `json:"tone"`
 	Note string `json:"note"`
-	Club string `json:"club,omitempty"` // id of the club file it came from
 }
 
 type Checklist struct {
 	Name  string   `json:"name"`
 	Items []string `json:"items"`
 	Done  []bool   `json:"done"`
-	Club  string   `json:"club,omitempty"` // id of the club file it came from
 }
 
 type Config struct {
@@ -69,8 +67,21 @@ type Config struct {
 	Programs   []ProgramEdit `json:"programs"`
 	Channels   []Channel     `json:"channels"`
 	Checklists []Checklist   `json:"checklists"`
-	Clubs      []Club        `json:"clubs"`  // club files that were added
-	MyClub     Club          `json:"myClub"` // the file the user makes for a club
+	RadioTips  []RadioTips   `json:"clubs"`
+}
+
+// RadioTips are radio setups from a club's file. Version 0.6.0 could add such
+// files. The channels and checklists in them are now the user's own, and these
+// stay on the Radio setup page until the user removes them.
+type RadioTips struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"` // of the club
+	Setups []struct {
+		Radio string      `json:"radio"` // ids from web/rigs.js
+		Box   string      `json:"box"`   // empty: any sound interface
+		Set   [][2]string `json:"set"`   // menu, value
+		Note  string      `json:"note"`
+	} `json:"setups"`
 }
 
 type NetEntry struct {
@@ -138,6 +149,7 @@ func openStore(dir string) (*Store, error) {
 		s.Conf.Checklists = defaultChecklists()
 	}
 	s.dropSOTA()
+	s.Conf.RadioTips = slices.DeleteFunc(orEmpty(s.Conf.RadioTips), func(t RadioTips) bool { return len(t.Setups) == 0 })
 	if s.Net.Entries == nil {
 		s.Net.Entries = []NetEntry{}
 	}
@@ -159,7 +171,7 @@ func openStore(dir string) (*Store, error) {
 // Contacts that were already logged stay.
 func (s *Store) dropSOTA() {
 	s.Conf.Checklists = slices.DeleteFunc(s.Conf.Checklists, func(l Checklist) bool {
-		return l.Name == "SOTA" && l.Club == "" && len(l.Items) == 10 && l.Items[0] == "Summit reference and activation zone checked" && l.Items[8] == "Alert posted on SOTAwatch"
+		return l.Name == "SOTA" && len(l.Items) == 10 && l.Items[0] == "Summit reference and activation zone checked" && l.Items[8] == "Alert posted on SOTAwatch"
 	})
 	if s.QSOs.Program == "SOTA" {
 		s.QSOs.Program, s.QSOs.MyRef = "", ""

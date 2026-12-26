@@ -110,7 +110,7 @@ const menuLines = ["launch", "weather", "contacts", "ref", "setup"]; // a line g
 const pages = {
   start: ["Getting started", startPage], rig: ["Radio setup", rigPage],
   launch: ["Launch", launchPage], offline: ["Go offline", offlinePage], pc: ["This PC", pcPage], updates: ["Updates", updatesPage], weather: ["Weather", weatherPage], bands: ["Bands", bandsPage], spots: ["Spots", spotsPage],
-  calls: ["Callsigns", callsPage], contacts: ["Contacts", contactsPage], net: ["Net log", netPage], forms: ["ICS forms", () => ics.draw()], lists: ["Checklists", listsPage], ref: ["Frequencies", refPage], club: ["Club files", clubPage], tools: ["Calculators", toolsPage], setup: ["Setup", setupPage], help: ["Get help", helpPage],
+  calls: ["Callsigns", callsPage], contacts: ["Contacts", contactsPage], net: ["Net log", netPage], forms: ["ICS forms", () => ics.draw()], lists: ["Checklists", listsPage], ref: ["Frequencies", refPage], tools: ["Calculators", toolsPage], setup: ["Setup", setupPage], help: ["Get help", helpPage],
 };
 $("nav").innerHTML = `<p class="brand"><b>Let's Play Radio</b>Ham radio made easy</p>` + Object.entries(pages).map(([k, [n]]) => `${menuLines.includes(k) ? "<hr>" : ""}<button data-t="${k}">${n}</button>`).join("");
 on("button", "click", e => go(e.target.dataset.t), $("nav"));
@@ -489,7 +489,7 @@ function offlinePage() {
   <div class="scroll" style="margin-top:14px"><table><tr><th>What</th><th>For</th><th>Now</th></tr>${all.map(([s, c, t]) => `<tr><td><b>${s.name}</b>${s.note?.() ? `<br><span class="small dim">${s.note()}</span>` : ""}</td><td>${s.why}</td><td>${c && c !== "dim" ? `<span class="${c}">${t}</span>` : c ? `<span class="dim">${t}</span>` : `<b>${t}</b>`}</td></tr>`).join("")}</table></div>
   <div class="row mid"><button class="btn" id="park">Find a POTA park</button><button class="btn" data-go="calls">Look up a callsign</button><button class="btn" data-go="lists">Open the checklists</button></div>
   <h2>What works without internet</h2>
-  <ul class="plain"><li><b>Always:</b> your radio programs, contacts, net log, checklists, frequencies, club files, calculators, radio setup, clocks, the ID timer, sunrise and sunset, and the general band guide.</li>
+  <ul class="plain"><li><b>Always:</b> your radio programs, contacts, net log, checklists, frequencies, calculators, radio setup, clocks, the ID timer, sunrise and sunset, and the general band guide.</li>
   <li><b>Once saved here:</b> everything in the table above.</li>
   <li><b>Only online:</b> live spots, new weather alerts, and installing or updating programs. Carry a weather radio for storm warnings. Its channels are in <button class="link" data-go="ref">Frequencies</button>.</li></ul>`;
   on("[data-go]", "click", e => go(e.target.dataset.go)); on("#big", "change", e => { offCalls = e.target.checked; }); on("#park", "click", () => parkFinder());
@@ -605,12 +605,13 @@ function netPage() {
 
 function listsPage() {
   const L = S.checklists, save = async () => { S.checklists = await api("checklists", S.checklists); };
-  page.innerHTML = `<h1>Checklists</h1><div class="days" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))">${L.map((l, i) => `<div class="panel"><h2>${esc(l.name)}</h2>${fromClub(l)}<p class="small dim">${l.done.filter(Boolean).length} of ${l.items.length} done</p>${l.items.map((t, j) => `<label class="check" style="padding:5px 0"><input type="checkbox" data-i="${i}" data-j="${j}" ${l.done[j] ? "checked" : ""}>${esc(t)}</label>`).join("")}
+  page.innerHTML = `<h1>Checklists</h1><div class="days" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))">${L.map((l, i) => `<div class="panel"><h2>${esc(l.name)}</h2><p class="small dim">${l.done.filter(Boolean).length} of ${l.items.length} done</p>${l.items.map((t, j) => `<label class="check" style="padding:5px 0"><input type="checkbox" data-i="${i}" data-j="${j}" ${l.done[j] ? "checked" : ""}>${esc(t)}</label>`).join("")}
   <div class="row" style="margin-top:10px"><button class="btn" data-clear="${i}">Clear checks</button><button class="btn" data-ed="${i}">Edit list</button></div></div>`).join("")}</div>`;
   on("[data-j]", "change", async e => { L[e.target.dataset.i].done[e.target.dataset.j] = e.target.checked; await save(); const { i, j } = e.target.dataset; listsPage(); $(`[data-i="${i}"][data-j="${j}"]`).focus(); });
   on("[data-clear]", "click", async e => { L[e.target.dataset.clear].done.fill(false); await save(); listsPage(); });
-  on("[data-ed]", "click", e => { const l = L[e.target.dataset.ed]; ask(`<h2>${esc(l.name)} checklist</h2>${l.club ? `<p class="small dim">This came from ${esc(clubName(l))}. If you change it, it becomes your own.</p>` : ""}<label>One item per line<textarea name="t" rows="14">${esc(l.items.join("\n"))}</textarea></label><div class="row end"><button type="button" class="btn" data-close>Cancel</button><button class="btn main">Save</button></div>`, async d => {
-    const was = new Set(l.items.filter((_, i) => l.done[i])); l.items = d.get("t").split("\n").map(x => x.trim()).filter(Boolean); l.done = l.items.map(x => was.has(x)); delete l.club; await save(); listsPage(); }); });
+  on("[data-ed]", "click", e => { const l = L[e.target.dataset.ed]; ask(`<h2>${esc(l.name)} checklist</h2><label>One item per line<textarea name="t" rows="14">${esc(l.items.join("\n"))}</textarea></label><div class="row end"><button type="button" class="btn bad" id="del">Delete list</button><button type="button" class="btn" data-close>Cancel</button><button class="btn main">Save</button></div>`, async d => {
+    const was = new Set(l.items.filter((_, i) => l.done[i])); l.items = d.get("t").split("\n").map(x => x.trim()).filter(Boolean); l.done = l.items.map(x => was.has(x)); await save(); listsPage(); });
+    on("#del", "click", () => sure(`Delete the ${esc(l.name)} checklist?`, "It will be removed from this PC.", "Delete", async () => { L.splice(L.indexOf(l), 1); await save(); listsPage(); }), dlg); });
 }
 
 // ---- getting started ----
@@ -653,6 +654,9 @@ function startPage() {
 }
 
 // ---- radio setup ----
+const some = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+const list = a => a.filter(Boolean).join(", ").replace(/, ([^,]*)$/, " and $1");
+const setupText = x => `${x.set?.length ? `<table><tr><th>Radio menu</th><th>Set it to</th></tr>${x.set.map(([m, v]) => `<tr><td>${esc(m)}</td><td><b>${esc(v)}</b></td></tr>`).join("")}</table>` : ""}${x.note ? `<p>${esc(x.note)}</p>` : ""}`;
 function rigPage() {
   const g = { license: "", uses: [], radio: "", rig: "", box: "", done: {}, ...S.settings.guide }; g.uses ||= []; g.done ||= {};
   const r = findRig(g.rig), need = needsBox(r), b = need ? findBox(g.box) : null, s = setup(g.rig, g.box);
@@ -669,7 +673,7 @@ function rigPage() {
   ${need ? `<fieldset class="boxes"><legend>Which sound card or interface do you have?</legend><div class="picks">${boxes.map(x => `<label class="pick"><input type="radio" name="box" value="${x.id}" ${x === b ? "checked" : ""}><span><b>${esc(x.name)}</b><br><span class="small dim">${esc(x.about)}</span></span></label>`).join("")}</div></fieldset>` : ""}</div>
   ${s ? `<h2>${esc(r.brand === "Not listed" ? r.name : `${r.brand === "Handhelds" ? "" : r.brand + " "}${r.name}`)}${b && b.id !== "none" ? ` with ${esc(b.id === "other" ? "another interface" : b.name)}` : ""}</h2>
   <p class="small dim">${s.tested ? "Tested by a ham: " + esc(s.tested) : "These steps come from manuals and other hams' guides. Nobody has tried them with this launcher yet, so check each one as you go."}</p>
-  ${S.clubs.flatMap(c => c.setups.filter(x => x.radio === g.rig && (!x.box || !b || x.box === g.box)).map(x => `<div class="panel tips"><h2>Tips from ${esc(c.name)}</h2>${setupText(x)}<p class="small dim">These come from the club's file. Where they differ from the steps below, ask the club.</p></div>`)).join("")}
+  ${S.radioTips.flatMap(c => c.setups.filter(x => x.radio === g.rig && (!x.box || !b || x.box === g.box)).map(x => `<div class="panel tips"><h2>Tips from ${esc(c.name)}</h2>${setupText(x)}<p class="small dim">These came from a club's file. Where they differ from the steps below, ask the club.</p><button class="btn noprint" data-tips="${esc(c.id)}">Remove tips</button></div>`)).join("")}
   <ol class="steps guide">${s.steps.map(t => `<li class="${g.done["rig-" + t.id] ? "did" : ""}"><div class="step"><h3>${esc(t.title)}</h3>
     ${t.warn ? `<p class="warn"><b>${esc(t.warn)}</b></p>` : ""}${t.text.map(x => `<p>${esc(x)}</p>`).join("")}
     ${t.set?.length ? `<table><tr><th>Radio menu</th><th>Set it to</th></tr>${t.set.map(([m, v]) => `<tr><td>${esc(m)}</td><td><b>${esc(v)}</b></td></tr>`).join("")}</table>` : ""}
@@ -682,69 +686,8 @@ function rigPage() {
   on("[name=box]", "change", e => save({ box: e.target.value, done: fresh() }).then(() => page.querySelector("[name=box]:checked")?.focus()));
   on("[data-done]", "change", e => { const k = e.target.dataset.done; return save({ done: { ...g.done, [k]: e.target.checked } }).then(() => page.querySelector(`[data-done=${k}]`)?.focus()); });
   on("[data-url]", "click", e => api("open", { url: e.target.dataset.url })); on("[data-run]", "click", e => launch({ id: e.target.dataset.run }, e.target));
+  on("[data-tips]", "click", async e => { S.radioTips = await api("radiotips/remove", { id: e.target.dataset.tips }); rigPage(); });
   on("#print", "click", () => window.print()); installButtons();
-}
-
-// ---- club files ----
-const clubName = x => S.clubs.find(c => c.id === x.club)?.name || "a club file";
-const fromClub = x => x.club ? `<div class="small dim">From ${esc(clubName(x))}</div>` : "";
-const rigName = id => { const r = findRig(id); return r ? r.brand === "Handhelds" || r.brand === "Not listed" ? r.name : `${r.brand} ${r.name}` : "A radio this version does not know"; };
-const setupText = x => `${x.set?.length ? `<table><tr><th>Radio menu</th><th>Set it to</th></tr>${x.set.map(([m, v]) => `<tr><td>${esc(m)}</td><td><b>${esc(v)}</b></td></tr>`).join("")}</table>` : ""}${x.note ? `<p>${esc(x.note)}</p>` : ""}`;
-const some = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
-const list = a => a.filter(Boolean).join(", ").replace(/, ([^,]*)$/, " and $1");
-const madeOn = d => d ? new Date(d + "T12:00").toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" }) : "";
-const clubWho = c => [c.by && `Made by ${esc(c.by)}`, madeOn(c.made)].filter(Boolean).join(", ");
-const clubLink = c => c.link ? `<button type="button" class="link" data-url="${esc(c.link)}">${esc(new URL(c.link).host)}</button>` : "";
-let mine = null; // the file being made, kept while the user looks at other pages
-
-function clubPage() {
-  const own = x => !x.club; mine ||= { name: "", by: "", about: "", link: "", ...S.myClub, setups: S.myClub.setups || [], ch: new Set, li: new Set };
-  const C = S.channels.filter(own), L = S.checklists.filter(own), m = mine, holds = c => list([[S.channels, "channel"], [S.checklists, "checklist"]].map(([a, n]) => { const k = a.filter(x => x.club === c.id).length; return k && some(k, n); }).concat(c.setups.length && some(c.setups.length, "radio setup")));
-  page.innerHTML = `<h1>Club files</h1><p>A club file lets a club share its repeaters, checklists and radio setups with its members. It holds information only, never programs.</p>
-  <div class="row mid"><button class="btn main" id="openclub">Open a club file</button><input type="file" id="clubfile" accept=".json" hidden></div>
-  ${S.clubs.length ? `<h2>Added on this PC</h2>${S.clubs.map(c => `<div class="panel" style="max-width:760px"><h2>${esc(c.name)}</h2><p class="small dim">${clubWho(c)}</p>${c.about ? `<p>${esc(c.about)}</p>` : ""}<p>${holds(c) ? `Added ${holds(c)}.` : "Nothing from it is left on this PC."}</p><div class="row mid"><button class="btn" data-rm="${esc(c.id)}">Remove</button>${clubLink(c)}</div></div>`).join("")}` : ""}
-  <details id="make" ${m.open ? "open" : ""}><summary>Make a file for your club</summary>
-  <form id="mf" class="panel" style="display:grid;gap:14px;max-width:760px"><p><b>Everyone who gets the file can read all of it.</b> Leave out phone numbers, home addresses, and anything the club or an agency wants kept private.</p>
-  <div class="row"><label style="flex:2">Club name<input name="name" value="${esc(m.name)}" maxlength="80" required></label><label style="flex:1">Made by (optional)<input name="by" value="${esc(m.by)}" maxlength="80"></label></div>
-  <label>What is it for? (optional)<input name="about" value="${esc(m.about)}" maxlength="600" placeholder="Repeaters and go-kit list for the county RACES group"></label>
-  <label>Club website (optional)<input name="link" type="url" value="${esc(m.link)}" maxlength="300" placeholder="https://"></label>
-  <fieldset><legend>Channels to share</legend>${C.length ? `<button type="button" class="link" id="allch">Choose all</button>${C.map((c, i) => `<label class="check"><input type="checkbox" data-ch="${i}" ${m.ch.has(c.name + c.freq) ? "checked" : ""}><span><b>${esc(c.name)}</b> ${esc(c.freq)} ${esc(c.tone)}${c.note ? ` <span class="dim">${esc(c.note)}</span>` : ""}</span></label>`).join("")}` : `<p>You have no channels of your own yet. <button type="button" class="link" data-go="ref">Add them in Frequencies</button> first.</p>`}</fieldset>
-  <fieldset><legend>Checklists to share</legend>${L.map((l, i) => `<label class="check"><input type="checkbox" data-li="${i}" ${m.li.has(l.name) ? "checked" : ""}>${esc(l.name)} <span class="dim">(${some(l.items.length, "line")})</span></label>`).join("")}</fieldset>
-  <fieldset><legend>Radio setups to share</legend>${m.setups.map((x, i) => `<div class="setup"><b>${esc(rigName(x.radio))}</b>${x.box ? ` with ${esc(findBox(x.box)?.name || "another interface")}` : ""}${setupText(x)}<button type="button" class="link" data-es="${i}">Edit</button> <button type="button" class="link" data-ds="${i}">Remove</button></div>`).join("")}<button type="button" class="btn" id="addsetup">Add a radio setup</button></fieldset>
-  <div class="row mid"><button class="btn main">Save the club file</button><span class="small dim">Then email it, put it on the club's website, or <button type="button" class="link" data-url="https://letsplayradio.com/#share">share it on letsplayradio.com</button></span></div></form></details>`;
-  const read = async file => {
-    if (!file) return; if (file.size > 256 * 1024) throw new Error("That file is too large to be a club file.");
-    const text = await file.text(), p = await api("club/look", { text }), c = p.file, sect = (n, t, h) => n ? `<details><summary>${t}</summary>${h}</details>` : "";
-    ask(`<h2>${p.have ? "Update" : "Add"} ${esc(c.name)}?</h2><p class="small dim">${clubWho(c)}</p>${c.about ? `<p>${esc(c.about)}</p>` : ""}
-    ${p.have ? `<p>This takes the place of <b>${esc(p.have.name)}</b>${p.have.made ? `, made ${madeOn(p.have.made)}` : ""}. Your own entries stay as they are.</p>` : `<p>The name is what the file says, so be sure you know where it came from.</p>`}
-    ${sect(c.channels.length, some(c.channels.length, "channel"), `<div class="scroll"><table>${c.channels.map(x => `<tr><td><b>${esc(x.name)}</b></td><td class="n">${esc(x.freq)}</td><td class="n">${esc(x.tone)}</td><td>${esc(x.note)}</td></tr>`).join("")}</table></div>`)}
-    ${sect(c.checklists.length, some(c.checklists.length, "checklist"), c.checklists.map(x => `<h3>${esc(x.name)}</h3><ul>${x.items.map(t => `<li>${esc(t)}</li>`).join("")}</ul>`).join(""))}
-    ${sect(c.setups.length, some(c.setups.length, "radio setup"), c.setups.map(x => `<h3>${esc(rigName(x.radio))}</h3>${setupText(x)}`).join(""))}
-    ${p.same ? `<p class="small dim">You already have ${some(p.same, "of these channels", "of these channels")}, so ${p.same === 1 ? "it is" : "they are"} left out.</p>` : ""}
-    <div class="row end"><button type="button" class="btn" data-close>Cancel</button><button class="btn main">${p.have ? "Update" : "Add"}</button></div>`, async () => { Object.assign(S, await api("club/add", { text })); clubPage(); toast(`${c.name} was ${p.have ? "updated" : "added"}.`); });
-  };
-  on("#openclub", "click", () => $("#clubfile").click()); on("#clubfile", "change", e => { const f = e.target.files[0]; return read(f).finally(() => { e.target.value = ""; }); });
-  on("[data-rm]", "click", e => { const c = S.clubs.find(x => x.id === e.target.dataset.rm); sure(`Remove ${esc(c.name)}?`, "Everything it added goes. Your own entries stay, and so do the ones you changed.", "Remove", async () => { Object.assign(S, await api("club/remove", { id: c.id })); clubPage(); toast("Removed."); }); });
-  on("[data-url]", "click", e => api("open", { url: e.target.dataset.url })); on("[data-go]", "click", e => go(e.target.dataset.go));
-  $("#make").ontoggle = () => { m.open = $("#make").open; };
-  const f = $("#mf"), again = () => { const y = page.scrollTop; clubPage(); page.scrollTop = y; };
-  f.oninput = e => { const t = e.target, flip = (s, k) => t.checked ? s.add(k) : s.delete(k); if (t.dataset.ch) { const c = C[t.dataset.ch]; flip(m.ch, c.name + c.freq); } else if (t.dataset.li) flip(m.li, L[t.dataset.li].name); else if (t.name) m[t.name] = t.value; };
-  on("#allch", "click", () => { C.forEach(c => m.ch.add(c.name + c.freq)); again(); });
-  const edit = i => { const x = m.setups[i] || { radio: S.settings.guide?.rig || "", box: "", set: [], note: "" };
-    ask(`<h2>Radio setup</h2><label>Radio<select name="radio" required><option value="">Choose the radio</option>${[...new Set(rigs.map(r => r.brand))].filter(n => n !== "Not listed").map(n => `<optgroup label="${esc(n)}">${rigs.filter(r => r.brand === n).map(r => `<option value="${r.id}" ${r.id === x.radio ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</optgroup>`).join("")}</select></label>
-    <label>Sound card or interface<select name="box"><option value="">Any, or none</option>${boxes.filter(b => !["none", "other"].includes(b.id)).map(b => `<option value="${b.id}" ${b.id === x.box ? "selected" : ""}>${esc(b.name)}</option>`).join("")}</select></label>
-    <label>Radio menus, one per line, such as: 46 DATA SPEED = 1200<textarea name="set" rows="6">${esc(x.set.map(p => p.join(" = ")).join("\n"))}</textarea></label><label>Tips<textarea name="note" rows="4" maxlength="1000">${esc(x.note)}</textarea></label>
-    <div class="row end"><button type="button" class="btn" data-close>Cancel</button><button class="btn main">Keep it</button></div>`, d => {
-      const set = d.get("set").split("\n").map(t => t.trim()).filter(Boolean).map(t => { const k = t.lastIndexOf("="); if (k < 1 || !t.slice(k + 1).trim()) throw new Error(`Write the menu, an equals sign and the setting: "${t}"`); return [t.slice(0, k).trim(), t.slice(k + 1).trim()]; });
-      if (!set.length && !d.get("note").trim()) throw new Error("Add at least one menu setting or a tip.");
-      m.setups[i ?? m.setups.length] = { radio: d.get("radio"), box: d.get("box"), set, note: d.get("note").trim() }; m.open = true; again();
-    }); };
-  on("#addsetup", "click", () => edit()); on("[data-es]", "click", e => edit(+e.target.dataset.es)); on("[data-ds]", "click", e => { m.setups.splice(e.target.dataset.ds, 1); again(); });
-  f.onsubmit = run(async e => {
-    e.preventDefault();
-    const v = await api("club/make", { name: m.name, by: m.by, about: m.about, link: m.link.trim(), channels: C.filter(c => m.ch.has(c.name + c.freq)), checklists: L.filter(l => m.li.has(l.name)).map(l => ({ name: l.name, items: l.items })), setups: m.setups });
-    S.myClub = v.myClub; saveText(v.text, v.name, "application/json"); toast(`${v.name} is in your Downloads folder.`);
-  });
 }
 
 // ---- callsign lookup ----
@@ -801,17 +744,17 @@ const openUrls = () => on("[data-url]", "click", e => api("open", { url: e.targe
 
 function refPage() {
   const C = S.channels, tbl = (h, r) => `<div class="scroll"><table><tr>${h.map(x => `<th>${x}</th>`).join("")}</tr>${r.map(x => `<tr>${x.map((c, i) => `<td class="n">${i ? esc(c) : `<b>${esc(c)}</b>`}</td>`).join("")}</tr>`).join("")}</table></div>`;
-  page.innerHTML = `<h1>Frequencies</h1><h2>Your local channels</h2><p>Add your county's RACES repeaters, simplex channels and packet gateways here, or <button class="link" data-go="club">add a club's file</button>.</p>
-  ${C.length ? `<div class="scroll"><table><tr><th>Name</th><th>MHz and offset</th><th>Tone</th><th>Note</th><th></th></tr>${C.map((c, i) => `<tr><td><b>${esc(c.name)}</b>${fromClub(c)}</td><td class="n">${esc(c.freq)}</td><td class="n">${esc(c.tone)}</td><td>${esc(c.note)}</td><td><button class="link" data-c="${i}">Edit</button></td></tr>`).join("")}</table></div>` : ""}<button class="btn" id="add">Add a channel</button>
+  page.innerHTML = `<h1>Frequencies</h1><h2>Your local channels</h2><p>Add your county's RACES repeaters, simplex channels and packet gateways here.</p>
+  ${C.length ? `<div class="scroll"><table><tr><th>Name</th><th>MHz and offset</th><th>Tone</th><th>Note</th><th></th></tr>${C.map((c, i) => `<tr><td><b>${esc(c.name)}</b></td><td class="n">${esc(c.freq)}</td><td class="n">${esc(c.tone)}</td><td>${esc(c.note)}</td><td><button class="link" data-c="${i}">Edit</button></td></tr>`).join("")}</table></div>` : ""}<button class="btn" id="add">Add a channel</button>
   ${finders}
   <h2>Common activity, MHz</h2>${tbl(["Band", "CW, QRP", "FT8", "JS8", "SSB, QRP"], frequencies)}<p class="small dim">Customary spots, not assignments. Listen first.</p>
   <h2>US phone segments, MHz</h2>${tbl(["Band", "General and up", "Notes"], phone)}
   <h2>VHF and UHF simplex</h2><p>146.520 (2 m calling), 446.000 (70 cm calling), 223.500 (1.25 m calling), 52.525 (6 m FM calling), 144.200 and 50.125 (SSB calling), 144.390 (APRS in North America).</p>
   <h2>NOAA Weather Radio</h2><p class="n" style="white-space:normal">${weatherRadio.join(", ")} MHz FM</p><h2>Time signals</h2><p>${timeStations}</p>
   <p class="small dim">Checked December 2026. Your license class and the current FCC rules decide what you may use.</p>`;
-  const edit = i => { const c = C[i] || {}; ask(`<h2>${C[i] ? "Edit" : "Add a"} channel</h2>${c.club ? `<p class="small dim">This came from ${esc(clubName(c))}. If you change it, it becomes your own.</p>` : ""}<label>Name<input name="name" value="${esc(c.name)}" required placeholder="County primary repeater"></label><label>MHz and offset<input name="freq" value="${esc(c.freq)}" required placeholder="146.940 -"></label><label>Tone<input name="tone" value="${esc(c.tone)}"></label><label>Note<input name="note" value="${esc(c.note)}"></label><div class="row end">${C[i] ? `<button type="button" class="btn bad" id="del">Remove</button>` : ""}<button type="button" class="btn" data-close>Cancel</button><button class="btn main">Save</button></div>`,
+  const edit = i => { const c = C[i] || {}; ask(`<h2>${C[i] ? "Edit" : "Add a"} channel</h2><label>Name<input name="name" value="${esc(c.name)}" required placeholder="County primary repeater"></label><label>MHz and offset<input name="freq" value="${esc(c.freq)}" required placeholder="146.940 -"></label><label>Tone<input name="tone" value="${esc(c.tone)}"></label><label>Note<input name="note" value="${esc(c.note)}"></label><div class="row end">${C[i] ? `<button type="button" class="btn bad" id="del">Remove</button>` : ""}<button type="button" class="btn" data-close>Cancel</button><button class="btn main">Save</button></div>`,
     async d => { const n = [...C]; n[i ?? n.length] = Object.fromEntries(d); S.channels = await api("channels", n); refPage(); }); on("#del", "click", async () => { S.channels = await api("channels", C.filter((_, j) => j !== i)); dlg.close(); refPage(); }, dlg); };
-  openUrls(); on("[data-go]", "click", e => go(e.target.dataset.go)); on("[data-c]", "click", e => edit(+e.target.dataset.c)); on("#add", "click", () => edit());
+  openUrls(); on("[data-c]", "click", e => edit(+e.target.dataset.c)); on("#add", "click", () => edit());
 }
 
 function toolsPage() {

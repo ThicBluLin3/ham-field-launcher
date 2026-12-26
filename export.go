@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 var bandEdges = []struct {
@@ -188,4 +190,19 @@ func ics309HTML(n NetLog, c Settings) []byte {
 	var b bytes.Buffer
 	form309.Execute(&b, map[string]any{"N": n, "Op": operatorOf(n, c), "Zone": zoneName(z), "Rows": rows, "Now": time.Now().In(z).Format("2006-01-02 15:04")})
 	return b.Bytes()
+}
+
+// plainLine drops line breaks, and the invisible characters that can make text
+// look like something else.
+func plainLine(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) {
+			return ' '
+		}
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == utf8.RuneError {
+			return -1
+		}
+		return r
+	}, s)
+	return strings.Join(strings.Fields(s), " ")
 }

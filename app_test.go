@@ -798,3 +798,27 @@ func TestInstallNew(t *testing.T) {
 		t.Errorf("while busy: %v", err)
 	}
 }
+
+// Version 0.6.0 could add a club's file. What it added stays.
+func TestAfterClubFiles(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"channels":[{"name":"Mine","freq":"146.52"},{"name":"Club repeater","freq":"147.030 +","club":"abcdef01"}],
+"checklists":[{"name":"Club list","items":["a"],"done":[true],"club":"abcdef01"}],"myClub":{"id":"x"},
+"clubs":[{"id":"abcdef01","name":"Test Club","by":"K0TST","setups":[{"radio":"ft891","box":"","set":[["MENU","1"]],"note":"n"}]},{"id":"abcdef02","name":"No radios","setups":null}]}`), 0o600)
+	for range 2 { // once as it was, and once as saved again
+		s, err := openStore(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := s.Conf
+		if len(c.Channels) != 2 || c.Channels[1].Name != "Club repeater" || len(c.Checklists) != 1 || !c.Checklists[0].Done[0] {
+			t.Errorf("entries: %+v %+v", c.Channels, c.Checklists)
+		}
+		if len(c.RadioTips) != 1 || c.RadioTips[0].Name != "Test Club" || c.RadioTips[0].Setups[0].Set[0][1] != "1" {
+			t.Errorf("tips: %+v", c.RadioTips)
+		}
+		if err := s.saveConf(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
