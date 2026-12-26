@@ -49,12 +49,11 @@ main{flex:1;width:100%;max-width:760px;margin:0 auto;padding:16px var(--side) 32
 .item .freq{color:var(--ink);font-size:17px;font-variant-numeric:tabular-nums}
 .tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}.tiles .item{background:var(--panel);border:1px solid var(--line);border-radius:8px}
 .tiles .item:active{background:var(--sel)}
-.first{margin-top:0}.gap{margin-top:14px}
+.gap{margin-top:14px}
 main a,dialog a{color:var(--accent);display:inline-block;padding:4px 0}
 label.check{display:flex;align-items:center;gap:14px;min-height:52px;margin:0;padding:8px 14px;color:var(--ink);font-size:17px;cursor:pointer}
 .check input{flex:none;width:24px;height:24px;min-height:0;margin:0;padding:0;accent-color:var(--accent)}
 .check b{display:block}
-.panel ul{margin:0 0 14px;padding-left:22px}
 
 /* Fields. 16px or more, or an iPhone zooms in when one is touched. */
 fieldset{border:1px solid var(--line)}

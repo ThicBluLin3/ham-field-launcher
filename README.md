@@ -20,7 +20,7 @@ One window for ham radio in the field on Windows, made for RACES and POTA.
 - Checks programs for updates every two weeks, and keeps itself up to date
 - Keeps working offline with the last data it loaded
 
-The ICS forms also come as a phone version, in [docs/forms](docs/forms). It is a web page that can be added to the Home Screen, works with no signal, and sends the PDF through the phone's own mail app. It also keeps channels and checklists, and opens club files. `forms.js` and `pdf.js` there are copies of the ones in `web`, and `go test .` checks that they match.
+The ICS forms also come as a phone version, in [docs/forms](docs/forms). It is a web page that can be added to the Home Screen, works with no signal, and sends the PDF through the phone's own mail app. It also keeps channels and checklists. `forms.js` and `pdf.js` there are copies of the ones in `web`, and `go test .` checks that they match.
 
 ## Get it
 

@@ -164,7 +164,7 @@ function table(f, t, box) {
   const cards = list.map(card); if (log(t)) cards.reverse();
   box.innerHTML = `<h2>${esc(t.title)}</h2>${quick ? `<form class="quick"><label>What just happened?<input name="note" autocomplete="off" maxlength="1000" enterkeyhint="done"></label><button class="btn main">Add</button></form>` : ""}
   ${log(t) && (quick || list.length > 1) ? `<p class="small dim">${[quick && "The time is added for you.", list.length > 1 && "Newest first here, oldest first on the form."].filter(Boolean).join(" ")}</p>` : ""}
-  ${cards.length ? `<ul class="items">${cards.join("")}</ul>` : ""}${quick ? "" : `<p><button class="btn wide" data-add>Add ${esc(aOne(t.one))}</button></p>`}${t.key === "ch" ? `<p><button class="btn wide" data-mine>${radio.any() ? "Add from your channels" : "Save your channels or add a club's"}</button></p>` : ""}`;
+  ${cards.length ? `<ul class="items">${cards.join("")}</ul>` : ""}${quick ? "" : `<p><button class="btn wide" data-add>Add ${esc(aOne(t.one))}</button></p>`}${t.key === "ch" ? `<p><button class="btn wide" data-mine>${radio.any() ? "Add from your channels" : "Save your channels first"}</button></p>` : ""}`;
   on("[data-mine]", "click", () => radio.any() ? radio.pick(c => list.some(r => r.name === c.name), l => { list.push(...l.map(c => ({ mode: "", ...fromChannel(c) }))); touched(f); table(f, t, box); toast(`Added ${some(l.length, "channel")}.`); }) : go("channels"), box);
   on("[data-i]", "click", e => line(f, t, list[e.currentTarget.dataset.i], box), box);
   on("[data-add]", "click", () => fresh(f, t, box), box);
@@ -251,7 +251,7 @@ function send(f) {
 // ---- keeping up ---------------------------------------------------------------------
 addEventListener("online", () => { const n = waiting().length; if (n) toast(`You look to be back online, with ${some(n, "form")} waiting to be sent.`); if (!here() && !dlg.open) home(); });
 addEventListener("offline", () => { if (!here() && !dlg.open) home(); });
-const radio = radioPages({ $, esc, on, page, dlg, sheet, toast, go, back, top, read, put, some, here });
+const radio = radioPages({ $, esc, on, page, dlg, sheet, toast, go, back, top, read, put, some });
 addEventListener("storage", e => { // changed in another window
   if (e.key && !e.key.startsWith("ics.")) return;
   forms = load(); details = read(KD) || {}; radio.load(); if (!dlg.open) draw();
