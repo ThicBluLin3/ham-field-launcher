@@ -4,9 +4,10 @@ Ham radio made easy
 
 To start
 1. Unzip, then double-click HamFieldLauncher.exe. Nothing is installed.
-2. Windows may say "Windows protected your PC", because the file is not
-   signed. Choose More info, then Run anyway. If Windows names a virus or a
-   Trojan instead, do not run it. Report it on the GitHub page below.
+2. Windows may say "Windows protected your PC", because the program is new.
+   Choose More info. If the publisher is "Open Source Developer Adam Watson",
+   choose Run anyway. If it is anyone else, or if Windows names a virus or a
+   Trojan, do not run it. Report it on the GitHub page below.
 3. Enter your callsign and grid square in Setup, and press Save.
 
 Needs Windows 10 or 11, 32-bit or 64-bit, with Microsoft Edge or Chrome.
