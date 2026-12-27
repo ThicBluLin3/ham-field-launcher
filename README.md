@@ -24,9 +24,7 @@ The phone version is in [docs/forms](docs/forms). It has the ICS forms, live POT
 
 ## Get it
 
-Download [HamFieldLauncher.zip](https://github.com/ThicBluLin3/ham-field-launcher/raw/main/HamFieldLauncher.zip), unzip it and run `HamFieldLauncher.exe`. It needs Windows 10 or 11, 32-bit or 64-bit. The program is not signed, so Windows may ask before running it. If Windows names a virus or a Trojan instead, do not run it, and please [open an issue](https://github.com/ThicBluLin3/ham-field-launcher/issues).
-
-Windows Defender reported the withdrawn version 0.5.1 as a Trojan. Microsoft reviewed that file, found it was not malware, and removed the detection on 2026-12-25.
+**The download is paused until the signed version 0.7.0 is ready.** Windows Defender blocked version 0.6.0 as `Trojan:Script/Wacatac.B!ml` on 2026-12-26. Microsoft reviewed the file the same day, found it was not malware, and removed the detection. If Windows still blocks a copy you have, please do not override it. Update Windows Defender, and [open an issue](https://github.com/ThicBluLin3/ham-field-launcher/issues) if it happens again.
 
 ## Build it
 
