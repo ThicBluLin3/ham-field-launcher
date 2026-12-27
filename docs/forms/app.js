@@ -67,7 +67,7 @@ const stateOf = f => f.state === "sent" ? `<span class="Good">Sent ${esc(when(st
 const use = k => k === "309" ? "Log the messages on a net, with their times." : kinds[k].use; // the phone has no separate net log
 const heading = f => `${formNo(f.kind)} ${kinds[f.kind].name.toLowerCase()}`;
 function home() {
-  top("Let's Play Radio", "Ham radio made easy", true);
+  top("Let's Play Radio™", "Ham radio made easy", true);
   const un = waiting(), known = details.name || details.call || details.inc, list = [...forms].sort((a, b) => b.changed.localeCompare(a.changed));
   page.innerHTML = `${un.length ? `<section class="alert"><b>${some(un.length, "form")} waiting to be sent.</b> ${navigator.onLine ? "Your phone looks to be online." : "Your phone is offline. Winlink and fldigi still work by radio."}<div class="row">${un.map(f => `<button class="btn" data-send="${esc(f.id)}">Send ${formNo(f.kind)}</button>`).join("")}</div></section>` : ""}
   <div id="install"></div>
