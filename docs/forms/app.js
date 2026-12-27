@@ -46,7 +46,7 @@ function draw() {
   scrollTo(0, 0); page.focus({ preventScroll: true });
 }
 function top(title, sub, isHome) {
-  $("#top").innerHTML = `${isHome ? `<img src="../icon.svg" alt="" width="36" height="36">` : `<button class="back" aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4 7 12l8 8"/></svg></button>`}<h1>${esc(title)}<small id="sub">${esc(sub)}</small></h1><span id="utc"></span>`;
+  $("#top").innerHTML = `${isHome ? `<img src="../icon.svg" alt="" width="36" height="36">` : `<button class="back" aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4 7 12l8 8"/></svg></button>`}<h1>${esc(title)}${isHome ? "<small>Less setup. More CQ.™</small>" : ""}<small id="sub">${esc(sub)}</small></h1><span id="utc"></span>`;
   on(".back", "click", back, $("#top")); tick();
 }
 const tick = () => { const u = $("#utc"); if (u) u.textContent = new Date().toISOString().slice(11, 16) + " UTC"; };
