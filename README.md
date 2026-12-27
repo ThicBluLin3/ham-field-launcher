@@ -1,4 +1,4 @@
-# Let's Play Radio
+# Let's Play Radio™
 
 **Ham radio made easy.** It used to be called Ham Field Launcher, and the files still carry that name.
 
