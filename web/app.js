@@ -112,7 +112,7 @@ const pages = {
   launch: ["Launch", launchPage], offline: ["Go offline", offlinePage], pc: ["This PC", pcPage], updates: ["Updates", updatesPage], weather: ["Weather", weatherPage], bands: ["Bands", bandsPage], spots: ["Spots", spotsPage],
   calls: ["Callsigns", callsPage], contacts: ["Contacts", contactsPage], net: ["Net log", netPage], forms: ["ICS forms", () => ics.draw()], lists: ["Checklists", listsPage], ref: ["Frequencies", refPage], tools: ["Calculators", toolsPage], setup: ["Setup", setupPage], help: ["Get help", helpPage],
 };
-$("nav").innerHTML = `<p class="brand"><b>Let's Play Radio™</b>Ham radio made easy</p>` + Object.entries(pages).map(([k, [n]]) => `${menuLines.includes(k) ? "<hr>" : ""}<button data-t="${k}">${n}</button>`).join("");
+$("nav").innerHTML = `<p class="brand"><b>Let's Play Radio™</b><span>Less setup. More CQ.™</span>Ham radio made easy</p>` + Object.entries(pages).map(([k, [n]]) => `${menuLines.includes(k) ? "<hr>" : ""}<button data-t="${k}">${n}</button>`).join("");
 on("button", "click", e => go(e.target.dataset.t), $("nav"));
 const ics = formsPage({ $, esc, api, on, ask: (...a) => ask(...a), sure: (...a) => sure(...a), toast, page, dlg, run, go: t => go(t), get S() { return S; }, get tab() { return tab; } });
 const navGuide = () => { $("nav [data-t=start]").hidden = !!S.settings.guide?.hidden; };
@@ -810,7 +810,7 @@ function setupPage() {
   <h2>Your data</h2><p>Logs and settings stay on this PC, in <b style="overflow-wrap:anywhere">${esc(S.dataDir)}</b>.</p><button class="btn" id="open">Open the folder</button>
   <p style="margin-top:14px">To run from a USB stick, make a folder named HamFieldData beside the launcher and start it again. Everything is then kept there.</p>
   <h2>What goes over the internet</h2><p>Your location goes to the National Weather Service for the forecast. NOAA, hamqsl.com, the Iowa Environmental Mesonet (radar, for the area you view or save), pota.app and a time server are asked for public data. The update check asks SourceForge, GitLab, GitHub and Windows' own package service for version numbers. A callsign you look up goes to callook.info only when your saved FCC list does not have it. New launcher versions come from GitHub. Your logs are never sent.</p>
-  <h2>About</h2><p><b>Let's Play Radio™.</b> Ham radio made easy. Version ${esc(S.version)}. Free and open source under the GNU General Public License, version 3 or later. It comes with no warranty.</p><button class="link" data-url="https://github.com/ThicBluLin3/ham-field-launcher">Source code</button><details id="credits"><summary>License and credits</summary><pre class="small"></pre></details>`;
+  <h2>About</h2><p><b>Let's Play Radio™.</b> Less setup. More CQ.™ Ham radio made easy. Version ${esc(S.version)}. Free and open source under the GNU General Public License, version 3 or later. It comes with no warranty.</p><button class="link" data-url="https://github.com/ThicBluLin3/ham-field-launcher">Source code</button><details id="credits"><summary>License and credits</summary><pre class="small"></pre></details>`;
   on("[data-url]", "click", e => api("open", { url: e.target.dataset.url })); on("#credits", "toggle", async e => { const p = $("pre", e.target); if (!p.textContent) p.textContent = await (await fetch("credits.txt")).text(); });
   const f = $("#f");
   f.grid.oninput = () => { const p = gridToLatLon(f.grid.value); if (p) { f.lat.value = p.lat.toFixed(4); f.lon.value = p.lon.toFixed(4); } };
