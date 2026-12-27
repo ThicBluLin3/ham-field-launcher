@@ -1,6 +1,6 @@
 # Let's Play Radio™
 
-**Ham radio made easy.** It used to be called Ham Field Launcher, and the files still carry that name.
+**Less setup. More CQ.™ Ham radio made easy.** It used to be called Ham Field Launcher, and the files still carry that name.
 
 Maintained by Adam Watson, N4AKW. Website: [letsplayradio.com](https://letsplayradio.com)
 

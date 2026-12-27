@@ -1,4 +1,5 @@
 LET'S PLAY RADIO
+Less setup. More CQ.
 Ham radio made easy
 
 To start
