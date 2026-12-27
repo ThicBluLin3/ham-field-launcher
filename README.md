@@ -24,9 +24,7 @@ The phone version is in [docs/forms](docs/forms). It has the ICS forms, live POT
 
 ## Get it
 
-**The download is paused (2026-12-26).** Windows Defender blocked version 0.6.0 as `Trojan:Script/Wacatac.B!ml`. We think it is a false alarm, and are asking Microsoft to check the file. If Windows blocks a copy you have, please do not override it.
-
-Defender also flagged the withdrawn version 0.5.1. Microsoft reviewed that file, found it was not malware, and removed the detection on 2026-12-25.
+**The download is paused until the signed version 0.7.0 is ready.** Windows Defender blocked version 0.6.0 as `Trojan:Script/Wacatac.B!ml` on 2026-12-26. Microsoft reviewed the file the same day, found it was not malware, and removed the detection. If Windows still blocks a copy you have, please do not override it. Update Windows Defender, and [open an issue](https://github.com/ThicBluLin3/ham-field-launcher/issues) if it happens again.
 
 ## Build it
 
