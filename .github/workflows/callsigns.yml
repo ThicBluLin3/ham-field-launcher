@@ -1,0 +1,36 @@
+# Makes the callsign lists of the phone version from the FCC's weekly files, and
+# puts them on the branch callsign-lists. That branch only ever holds the newest
+# lists, so the project does not grow. No street addresses are in them.
+name: Callsign lists
+on:
+  schedule:
+    - cron: "17 9 * * 1" # the FCC's files come out on Sundays
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/callsigns.yml, phonelists_test.go, calls.go]
+permissions:
+  contents: write
+concurrency: callsign-lists
+jobs:
+  lists:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: PHONE_LISTS=$RUNNER_TEMP/lists go test -count=1 -timeout 25m -run 'TestPublishPhoneLists$' .
+      - name: Publish
+        working-directory: ${{ runner.temp }}/lists
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          du -sh . */
+          echo "Callsign lists for the phone version, made from the FCC's public files. See .github/workflows/callsigns.yml on main." > README.md
+          git init -q -b callsign-lists
+          git add README.md lists.json ham-* gmrs-*
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Callsign lists"
+          git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" callsign-lists
