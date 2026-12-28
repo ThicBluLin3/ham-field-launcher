@@ -1,6 +1,6 @@
 {
- "version": "0.6.0",
+ "version": "0.7.0",
  "file": "HamFieldLauncher.exe.gz",
- "sha256": "1f459029ce6fd76c01a849fc89777ddc5d898a53cdd111c0c8f68f3e2237263b",
- "notes": "New name, Let's Play Radio, and a new look. Adds weather radar, callsign and park lookup that work offline, step-by-step radio setup, and club files. SOTA was removed."
+ "sha256": "1db9f072e95d563873e8dc3119756dfafbed5f80fbf644a747da76731779b6a5",
+ "notes": "Adds ICS forms you can fill in, save as a PDF and email: 213, 214, 205, 205A, 211 and 309. Club files were removed, and what you added from one stays in your lists. This is the first version with a security signature."
 }
