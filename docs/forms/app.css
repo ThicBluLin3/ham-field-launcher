@@ -55,6 +55,8 @@ main{flex:1;width:100%;max-width:760px;margin:0 auto;padding:16px var(--side) 32
 .big{font:600 28px/1.15 var(--cond)}
 #answer{min-height:64px}.answers{margin:0}.answers div{padding:8px 0}.answers div+div{border-top:1px solid var(--line)}.answers div:first-child{padding-top:0}.answers div:last-child{padding-bottom:0}
 .answers dt{color:var(--dim);font-size:15px}.answers dd{margin:0}
+.panel .Good{color:var(--good)}.panel .Poor{color:var(--poor)}
+.links{display:flex;gap:24px;margin-top:12px}.links a{padding:10px 0}
 .gap{margin-top:14px}
 main a,dialog a{color:var(--accent);padding:6px 0}
 label.check{display:flex;align-items:center;gap:14px;min-height:52px;margin:0;padding:8px 14px;color:var(--ink);font-size:17px;cursor:pointer}
