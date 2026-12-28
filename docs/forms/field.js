@@ -219,5 +219,5 @@ export function fieldPages(app) {
     else if (at.startsWith("logs/")) { let k = ""; try { k = decodeURIComponent(at.slice(5)); } catch { } if (inKey(k).length) oldLog(k); else log(); }
     else return false; return true;
   }
-  return { load, draw, locate, place: () => L.at, tiles: () => `<button class="item" data-go="spots"><b>POTA spots</b><span>Who's on the air</span></button><button class="item" data-go="log"><b>Contacts</b><span>${L.entries.length ? `${L.entries.length} logged` : "Log for POTA or home"}</span></button>` };
+  return { load, draw, locate, place: () => L.at, start: call => { if (keep({ draft: { ...L.draft, call } })) go("log"); }, tiles: () => `<button class="item" data-go="spots"><b>POTA spots</b><span>Who's on the air</span></button><button class="item" data-go="log"><b>Contacts</b><span>${L.entries.length ? `${L.entries.length} logged` : "Log for POTA or home"}</span></button>` };
 }

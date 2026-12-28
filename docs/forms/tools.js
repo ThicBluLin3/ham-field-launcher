@@ -141,6 +141,6 @@ export function toolPages(app) {
   return {
     load,
     draw(at) { const k = at.startsWith("calc/") && at.slice(5); if (k && Object.hasOwn(all, k)) one(k); else if (at === "calc" || k) list(); else return false; return true; },
-    tiles: () => `<button class="item" data-go="calc"><b>Calculators</b><span>Antennas, batteries, grid squares and electronics</span></button>`,
+    tiles: () => `<button class="item" data-go="calc"><b>Calculators</b><span>Antennas, batteries, electronics</span></button>`,
   };
 }
