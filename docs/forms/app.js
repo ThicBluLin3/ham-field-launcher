@@ -1,10 +1,11 @@
 // The phone version: the ICS forms, with channels and checklists in radio.js,
-// and POTA spots and contacts in field.js. What is on each form, its PDF and its
+// POTA spots and contacts in field.js, and calculators in tools.js. What is on each form, its PDF and its
 // text come from forms.js, which is the same file the PC program uses.
 // Everything typed stays in this browser until the user sends it.
 import { kinds, formNo, blank, rows, stamp, when, textOf, pdfOf, fileName, subject, fromChannel } from "./forms.js";
 import { radioPages } from "./radio.js";
 import { fieldPages } from "./field.js";
+import { toolPages } from "./tools.js";
 
 const $ = (s, e = document) => e.querySelector(s), page = $("#page"), dlg = $("#dlg");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -42,7 +43,7 @@ const back = () => { if (deep) history.back(); else go("", true); };
 addEventListener("hashchange", () => { if (dlg.open) dlg.close(); draw(); });
 function draw() {
   const at = here(), f = at.startsWith("form/") && find(at.slice(5));
-  if (f) editor(f); else if (at === "details") aboutYou(); else if (!radio.draw(at) && !ground.draw(at)) home();
+  if (f) editor(f); else if (at === "details") aboutYou(); else if (!radio.draw(at) && !ground.draw(at) && !tools.draw(at)) home();
   scrollTo(0, 0); page.focus({ preventScroll: true });
 }
 function top(title, sub, isHome) {
@@ -72,7 +73,7 @@ function home() {
   page.innerHTML = `${un.length ? `<section class="alert"><b>${some(un.length, "form")} waiting to be sent.</b> ${navigator.onLine ? "Your phone looks to be online." : "Your phone is offline. Winlink and fldigi still work by radio."}<div class="row">${un.map(f => `<button class="btn" data-send="${esc(f.id)}">Send ${formNo(f.kind)}</button>`).join("")}</div></section>` : ""}
   <div id="install"></div>
   <ul class="items"><li><button class="item" id="details"><b>${known ? esc([details.inc, details.call || details.name].filter(Boolean).join(", ")) : "Your details and this activation"}</b><span>${known ? "Every new form starts with these details. Change them here." : "Fill this in once, and every new form starts with it."}</span></button></li></ul>
-  <div class="tiles">${ground.tiles()}${radio.tiles()}</div>
+  <div class="tiles">${ground.tiles()}${radio.tiles()}${tools.tiles()}</div>
   ${list.length ? `<h2>Your forms</h2><ul class="items">${list.map(f => `<li><button class="item" data-f="${esc(f.id)}"><b>${esc(heading(f))}</b><span>${esc([f.data.inc, kinds[f.kind].about(f.data)].filter(Boolean).join(", "))}</span>${stateOf(f)}</button></li>`).join("")}</ul>` : ""}
   <h2>Start a form</h2><ul class="items">${order.map(k => `<li><button class="item" data-new="${k}"><b>${formNo(k)} ${esc(kinds[k].name.toLowerCase())}</b><span>${esc(use(k))}</span></button></li>`).join("")}</ul>
   <p class="small dim" id="ready"></p>
@@ -260,8 +261,9 @@ const ground = fieldPages({
   details: change => { if (!change) return details; const next = { ...details, ...change }; if (!put(KD, next)) return false; return details = next; },
   share: { can: file => !!navigator.canShare?.({ files: [file] }), send: file => navigator.share({ files: [file], title: file.name }), save: download },
 });
+const tools = toolPages({ $, esc, on, page, go, top, read, put, here, place: ground.place, locate: ground.locate });
 addEventListener("storage", e => { // changed in another window
   if (e.key && !e.key.startsWith("ics.")) return;
-  forms = load(); details = read(KD) || {}; radio.load(); ground.load(); if (!dlg.open) draw();
+  forms = load(); details = read(KD) || {}; radio.load(); ground.load(); tools.load(); if (!dlg.open) draw();
 });
 draw();
