@@ -40,6 +40,7 @@ var macPages = map[string][][2]string{
   addEventListener("pagehide", () => { fetch("/api/bye", { method: "POST", headers: { "X-HFL": "1" }, body: "{}", keepalive: true }).catch(() => { }); });`},
 		{"In Windows: Settings > Time & language > Date & time > Sync now.", "On the Mac: System Settings > General > Date & Time > Set time and date automatically."},
 		{`<p>Install one from the list below, or point the launcher at a program you already have.</p>`, `<p>Get one from the list below, drag it into your Applications folder, then search again.</p>`},
+		{`<summary>Not found on this PC (${miss.length})</summary>`, `<summary>Not found on this PC (${miss.length})</summary><p>Most downloads open as a disk with the program in it. Drag the program from there into your Applications folder, eject the disk, then press Search this PC again.</p>`},
 		// Updates: the launcher finds them, and the user installs them.
 		{`<label class="check" style="padding:4px 0"><input type="radio" name="mode" value="manual" ${auto ? "" : "checked"}><span><b>Manual.</b> Show it here, and wait for me to press Update.</span></label>`, `<p>It is shown here. Open the program's page, download the new version for Mac, and drag it into your Applications folder.</p>`},
 		{`<label class="check" style="padding:4px 0"><input type="radio" name="mode" value="auto" ${auto ? "checked" : ""}><span><b>Automatic.</b> Install it for my ham radio programs, when the PC is plugged in and those programs are closed.</span></label>`, ``},

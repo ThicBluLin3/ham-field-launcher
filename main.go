@@ -157,8 +157,8 @@ func main() {
 	}
 	if b, _ := os.ReadFile(runFile); string(b) == url {
 		os.Remove(runFile)
+		closeWindow() // not when a newer copy took over, whose window is in the same browser
 	}
-	closeWindow()
 	log.Print("window closed, exiting")
 }
 
