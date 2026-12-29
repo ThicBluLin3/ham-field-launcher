@@ -517,3 +517,6 @@ func osVersion() string {
 	}
 	return fmt.Sprintf("%s, build %d.%d.%d, %s, %s", name, v.MajorVersion, v.MinorVersion, v.BuildNumber, bits, pack)
 }
+
+func detach() bool { return false } // only a Mac needs it
+func closeWindow() {}

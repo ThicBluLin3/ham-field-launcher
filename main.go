@@ -48,6 +48,9 @@ func main() {
 	if err != nil {
 		fatal(err.Error())
 	}
+	if detach() {
+		return
+	}
 	// Set when a new version takes over from the one before it.
 	resumeAddr, resumeToken, resuming := strings.Cut(os.Getenv("HFL_RESUME"), " ")
 	os.Unsetenv("HFL_RESUME") // not for the programs started from here
@@ -114,7 +117,7 @@ func main() {
 	os.WriteFile(runFile, []byte(url), 0o600)
 
 	static, _ := fs.Sub(webFiles, "web")
-	s := &server{store: store, token: token, host: ln.Addr().String(), static: http.FileServer(http.FS(static)), feeds: f, self: self, scan: newScan(dir), calls: newCallbook(dir, f), parks: &parkBook{dir: filepath.Join(dir, "parks")}}
+	s := &server{store: store, token: token, host: ln.Addr().String(), static: pages(static), feeds: f, self: self, scan: newScan(dir), calls: newCallbook(dir, f), parks: &parkBook{dir: filepath.Join(dir, "parks")}}
 	s.up = newUpdater(dir, s.feeds, s.programs, s.autoUpdates)
 	self.on = s.selfUpdates
 	web := &http.Server{Handler: s.handler()}
@@ -150,7 +153,35 @@ func main() {
 	if b, _ := os.ReadFile(runFile); string(b) == url {
 		os.Remove(runFile)
 	}
+	closeWindow()
 	log.Print("window closed, exiting")
+}
+
+// pageText changes the wording of a page, and say that of a message, where the
+// Mac version differs. Both are left alone on Windows.
+var (
+	pageText func(name, text string) string
+	say      = func(s string) string { return s }
+)
+
+// pages serves the files of the window.
+func pages(static fs.FS) http.Handler {
+	files := http.FileServer(http.FS(static))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		name := strings.TrimPrefix(r.URL.Path, "/")
+		if name == "" {
+			name = "index.html"
+		}
+		kind := map[string]string{".js": "text/javascript; charset=utf-8", ".html": "text/html; charset=utf-8"}[filepath.Ext(name)]
+		if pageText != nil && kind != "" {
+			if b, err := fs.ReadFile(static, name); err == nil {
+				w.Header().Set("Content-Type", kind)
+				io.WriteString(w, pageText(name, string(b)))
+				return
+			}
+		}
+		files.ServeHTTP(w, r)
+	})
 }
 
 func alreadyRunning(u string) bool {

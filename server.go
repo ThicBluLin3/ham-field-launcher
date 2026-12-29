@@ -362,7 +362,7 @@ func (s *server) free(f func(*http.Request) (any, error)) http.HandlerFunc {
 		if err != nil {
 			log.Printf("%s: %v", r.URL.Path, err)
 			w.WriteHeader(http.StatusBadRequest)
-			v = map[string]string{"error": err.Error()}
+			v = map[string]string{"error": say(err.Error())}
 		}
 		json.NewEncoder(w).Encode(v)
 	}
