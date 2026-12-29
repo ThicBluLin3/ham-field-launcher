@@ -56,7 +56,7 @@ var macPages = map[string][][2]string{
 		{`If Windows already uses it as a location sensor, press "Use this PC's location" instead.`, `Some need a driver from their maker first.`},
 		{"const radioPort = /CP210|", "const radioPort = /usbserial|SLAB|wch|CP210|"},
 		{"<dt>A program does not install</dt><dd>Check the internet connection, close the program if it is open, and try again. If Windows asks for permission, press Yes. You can also use the program's own download page.</dd>",
-			"<dt>macOS will not open a program you downloaded</dt><dd>Drag it into your Applications folder first. If macOS still blocks it, and you got it from its maker's own page, open System Settings, Privacy &amp; Security, and press Open Anyway. Never do that if macOS says the program contains malware.</dd>"},
+			"<dt>macOS will not open a program you downloaded</dt><dd>Drag it into your Applications folder first. If macOS still blocks it, and you got it from its maker's own page, hold Control, click it and choose Open. On macOS 15 or newer, open System Settings, Privacy &amp; Security, and press Open Anyway instead. Never do that if macOS says the program contains malware.</dd>"},
 		{"On the Launch page, press Search this PC again.</dd>", "Check that it is in your Applications folder. Then, on the Launch page, press Search this PC again.</dd>"},
 	},
 	"formspage.js": {
