@@ -281,12 +281,14 @@ func (u *updater) latest(s source) (release, bool, error) {
 
 var (
 	plainVersion = regexp.MustCompile(`^\d+(\.\d+)+$`)
-	sfInstaller  = regexp.MustCompile(`/[A-Za-z]+-(\d+(?:\.\d+)+)(?:_setup|-win64|-win32)\.exe$`)
+	sfInstaller  = regexp.MustCompile(`/[A-Za-z]+-(\d+(?:\.\d+)+)(?:_setup|_setup_(?:32|64)|-win(?:32|64))\.exe$`)
 	versionIn    = regexp.MustCompile(`\d+(\.\d+)+`)
 )
 
 // parseSourceForge finds the newest released Windows installer in a project's
-// feed. Release candidates do not match the name pattern.
+// feed. Release candidates do not match the name pattern. Where a version has
+// separate 32-bit and 64-bit installers it takes the 32-bit one, which runs on
+// every PC. A version with only a 64-bit one is reported without a file.
 func parseSourceForge(b []byte) (release, error) {
 	var x struct {
 		Items []struct {
@@ -307,10 +309,14 @@ func parseSourceForge(b []byte) (release, error) {
 	var r release
 	for _, i := range x.Items {
 		m := sfInstaller.FindStringSubmatch(strings.TrimSpace(i.Title))
-		if m == nil || !newer(m[1], r.version) {
+		if m == nil || newer(r.version, m[1]) || r.file != "" && !newer(m[1], r.version) {
 			continue
 		}
-		r = release{version: m[1], file: strings.TrimSpace(i.Link), size: i.Media.Size}
+		r = release{version: m[1]}
+		if strings.HasSuffix(m[0], "64.exe") {
+			continue
+		}
+		r.file, r.size = strings.TrimSpace(i.Link), i.Media.Size
 		for _, h := range i.Media.Hash {
 			if h.Algo == "md5" {
 				r.md5 = strings.ToLower(strings.TrimSpace(h.Value))

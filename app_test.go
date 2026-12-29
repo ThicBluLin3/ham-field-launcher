@@ -333,6 +333,27 @@ const feedXML = `<rss xmlns:media="http://search.yahoo.com/mrss/"><channel>` +
 	`<item><title><![CDATA[/flrig/flrig-2.0.9_setup.exe]]></title><link>BASE/old</link></item>` +
 	`<item><title><![CDATA[/flrig/flrig-2.0.13_setup.exe]]></title><link>BASE/file</link><media:content filesize="5"><media:hash algo="md5">HASH</media:hash></media:content></item></channel></rss>`
 
+// The names are the ones on SourceForge on 2026-12-29. flrig 2.1.00 was the
+// first of the fldigi programs with separate 32-bit and 64-bit installers.
+func TestSourceForgeNames(t *testing.T) {
+	for _, c := range []struct{ version, file, names string }{
+		{"2.1.00", "/flrig/flrig-2.1.00_setup_32.exe", "/flrig/flrig-2.1.00_setup_64.exe /flrig/flrig-2.1.00_setup_32.exe /flrig/flrig-2.1.00.tar.gz /flrig/flrig-2.1.00.dmg"},
+		{"2.1.00", "/flrig/flrig-2.1.00_setup_32.exe", "/flrig/flrig-2.0.13_setup.exe /flrig/flrig-2.1.00_setup_32.exe /flrig/flrig-2.1.00_setup_64.exe"},
+		{"2.1.00", "", "/flrig/flrig-2.0.13_setup.exe /flrig/flrig-2.1.00_setup_64.exe"},
+		{"4.2.13", "/fldigi/fldigi-4.2.13_setup.exe", "/fldigi/fldigi-4.2.13_setup.exe /fldigi/fldigi-4.2.13.tar.gz"},
+		{"3.0.1", "", "/wsjtx-3.0.1/wsjtx-3.0.1-win64.exe /wsjtx-3.0.0/wsjtx-3.0.0-win32.exe /wsjtx-3.1.0-rc1/wsjtx-3.1.0-rc1-win32.exe"},
+	} {
+		x := `<rss xmlns:media="http://search.yahoo.com/mrss/"><channel>`
+		for _, n := range strings.Fields(c.names) {
+			x += "<item><title>" + n + "</title><link>" + n + `</link><media:content filesize="5"><media:hash algo="md5">` + n + `</media:hash></media:content></item>`
+		}
+		r, err := parseSourceForge([]byte(x + "</channel></rss>"))
+		if err != nil || r.version != c.version || r.file != c.file || r.md5 != c.file {
+			t.Errorf("%s: %+v %v", c.names, r, err)
+		}
+	}
+}
+
 func TestUpdateCheckAndDownload(t *testing.T) {
 	hash, body := "5d41402abc4b2a76b9719d911017c592", "hello"
 	var srv *httptest.Server
