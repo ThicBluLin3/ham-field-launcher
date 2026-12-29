@@ -70,5 +70,6 @@ func openSerial(port string, _ uint32) (serialPort, error) {
 
 func runningFile() string { return "" }
 
-func detach() bool { return false } // only a Mac needs it
-func closeWindow() {}
+func detach() bool                   { return false } // only a Mac needs it
+func showWindow(string, string) bool { return false }
+func closeWindow()                   {}

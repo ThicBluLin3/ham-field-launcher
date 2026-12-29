@@ -36,6 +36,8 @@ const macSound = "In System Settings, open Sound, and set output and input back 
 var macPages = map[string][][2]string{
 	"index.html": {},
 	"app.js": {
+		{`setInterval(() => api("ping", {}).catch(() => { }), 20000);`, `setInterval(() => api("ping", {}).catch(() => { }), 20000);
+  addEventListener("pagehide", () => { fetch("/api/bye", { method: "POST", headers: { "X-HFL": "1" }, body: "{}", keepalive: true }).catch(() => { }); });`},
 		{"In Windows: Settings > Time & language > Date & time > Sync now.", "On the Mac: System Settings > General > Date & Time > Set time and date automatically."},
 		{`<p>Install one from the list below, or point the launcher at a program you already have.</p>`, `<p>Get one from the list below, drag it into your Applications folder, then search again.</p>`},
 		// Updates: the launcher finds them, and the user installs them.

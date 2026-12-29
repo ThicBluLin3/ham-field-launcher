@@ -33,7 +33,9 @@ echo "--- copies running"; pgrep -fl LetsPlayRadio
 [ "$(pgrep -f MacOS/LetsPlayRadio | wc -l | tr -d ' ')" = 1 ]
 
 echo "--- a second click opens the same copy"
-open "/Applications/Let's Play Radio.app"; sleep 3
+open "/Applications/Let's Play Radio.app"; sleep 4
+pages() { ps -axww -o args= | grep -c -- "--type=renderer.*HamFieldLauncher/window" || true; }
+echo "browser pages: $(pages)"; tail -5 "$data/launcher.log"
 [ "$(cat "$data/running.txt")" = "$url" ]
 [ "$(pgrep -f MacOS/LetsPlayRadio | wc -l | tr -d ' ')" = 1 ]
 

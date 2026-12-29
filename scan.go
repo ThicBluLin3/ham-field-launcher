@@ -55,7 +55,7 @@ func (s *pcScan) run() {
 	began := time.Now()
 	apps := storeApps()
 	apps = append(apps, searchFiles(searchRoots(), began.Add(40*time.Second))...)
-	log.Printf("search of this PC found %d entries in %v", len(apps), time.Since(began).Round(time.Millisecond))
+	log.Printf(say("search of this PC found %d entries in %v"), len(apps), time.Since(began).Round(time.Millisecond))
 	s.mu.Lock()
 	s.apps, s.done = apps, true
 	s.mu.Unlock()

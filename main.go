@@ -35,6 +35,9 @@ var idleTicks atomic.Int32
 
 const maxIdleTicks = 48 // 4 minutes
 
+// quietTicks is how long an open window can go without checking in.
+const quietTicks = 7
+
 func main() {
 	if len(os.Args) == 2 && os.Args[1] == "--version" {
 		fmt.Println(version)
@@ -59,7 +62,9 @@ func main() {
 	runFile := filepath.Join(dir, "running.txt")
 	if b, err := os.ReadFile(runFile); err == nil && !resuming {
 		if u := strings.TrimSpace(string(b)); alreadyRunning(u) {
-			openWindow(u, dir)
+			if !showWindow(u, dir) {
+				openWindow(u, dir)
+			}
 			return
 		}
 	}

@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"log"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -150,6 +152,36 @@ func openWindow(url, dir string) {
 	if err := shellOpen(url, "", ""); err != nil {
 		fatal("No web browser could be opened.\n" + err.Error())
 	}
+}
+
+// showWindow brings the open window to the front, and reports whether there
+// was one. A second start would otherwise put another window on top of it.
+func showWindow(url, dir string) bool {
+	r, err := http.Get(strings.Replace(url, "/?t=", "/hello?t=", 1))
+	if err != nil {
+		return false
+	}
+	r.Body.Close()
+	if quiet, err := strconv.Atoi(r.Header.Get("X-HFL-Quiet")); err != nil || quiet >= quietTicks {
+		return false
+	}
+	ps, _ := tool(5*time.Second, "/bin/ps", "-axww", "-o", "pid=,args=")
+	pid := windowPID(ps, filepath.Join(dir, "window"))
+	if pid == "" { // it is a page in the usual browser
+		return false
+	}
+	out, err := tool(10*time.Second, "/usr/bin/osascript", "-l", "JavaScript", "-e", `function run(a) {
+		ObjC.import("AppKit");
+		const p = $.NSRunningApplication.runningApplicationWithProcessIdentifier(Number(a[0]));
+		p.unhide; p.activateWithOptions($.NSApplicationActivateAllWindows | $.NSApplicationActivateIgnoringOtherApps);
+		delay(0.5);
+		return String($.NSRunningApplication.runningApplicationWithProcessIdentifier(Number(a[0])).active);
+	}`, pid)
+	if err != nil || out != "true" {
+		log.Printf("the window did not come to the front: %q, %v", out, err)
+		return false
+	}
+	return true
 }
 
 // closeWindow ends the browser copy that only the launcher uses. On a Mac it

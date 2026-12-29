@@ -128,7 +128,7 @@ func macPorts(dev []string, names map[string]string) []GPSPort {
 	for _, p := range dev {
 		p = filepath.Base(p)
 		short, ok := strings.CutPrefix(p, "cu.")
-		if !ok || short == "Bluetooth-Incoming-Port" || short == "debug-console" || short == "wlan-debug" {
+		if !ok || short == "Bluetooth-Incoming-Port" || short == "BLTH" || short == "debug-console" || short == "wlan-debug" {
 			continue
 		}
 		n := names[p]
@@ -164,4 +164,15 @@ func splitArgs(s string) []string {
 		out = append(out, b.String())
 	}
 	return out
+}
+
+// windowPID finds the browser copy that shows the launcher's own window.
+func windowPID(ps, profile string) string {
+	for _, l := range strings.Split(ps, "\n") {
+		pid, args, _ := strings.Cut(strings.TrimSpace(l), " ")
+		if strings.Contains(args, "--app=http://127.0.0.1:") && strings.Contains(args, "--user-data-dir="+profile+" ") && !strings.Contains(args, "--type=") {
+			return pid
+		}
+	}
+	return ""
 }

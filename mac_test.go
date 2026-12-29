@@ -122,7 +122,7 @@ func TestMacPorts(t *testing.T) {
   +-o CP2102@01130000
       "USB Product Name" = "CP2102 USB to UART Bridge Controller"
         "IOCalloutDevice" = "/dev/cu.usbserial-0001"`
-	got := macPorts([]string{"/dev/cu.Bluetooth-Incoming-Port", "/dev/cu.usbmodem1101", "/dev/cu.usbserial-0001", "/dev/cu.other"}, usbNames(tree))
+	got := macPorts([]string{"/dev/cu.Bluetooth-Incoming-Port", "/dev/cu.BLTH", "/dev/cu.usbmodem1101", "/dev/cu.usbserial-0001", "/dev/cu.other"}, usbNames(tree))
 	want := []GPSPort{{"cu.usbmodem1101", "u-blox 7 - GPS/GNSS Receiver"}, {"cu.usbserial-0001", "CP2102 USB to UART Bridge Controller"}, {"cu.other", "other"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v", got)
@@ -139,5 +139,18 @@ func TestMacWords(t *testing.T) {
 	b, _ := os.ReadFile("forms.go")
 	if !strings.Contains(string(b), "Choose one in Windows Settings, Default apps, or use") {
 		t.Error("the mail message changed, so its Mac wording does not apply")
+	}
+}
+
+func TestMacWindow(t *testing.T) {
+	dir := "/Users/a/Library/Application Support/HamFieldLauncher/window"
+	ps := "  90 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome\n" +
+		" 101 /Applications/Google Chrome.app/Contents/Frameworks/Helper --type=renderer --app=http://127.0.0.1:47311/ --user-data-dir=" + dir + " --x\n" +
+		" 100 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome --app=http://127.0.0.1:47311/?t=x --user-data-dir=" + dir + " --window-size=1240,820\n"
+	if got := windowPID(ps, dir); got != "100" {
+		t.Errorf("got %q", got)
+	}
+	if got := windowPID(ps, dir+"2"); got != "" {
+		t.Errorf("got %q for another folder", got)
 	}
 }
