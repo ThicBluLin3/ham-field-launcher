@@ -49,7 +49,9 @@ func bundle() string {
 
 // detach starts the launcher again on its own and reports that this copy can
 // end. macOS only passes on a second click on the icon to a program that has
-// ended, and that click is what opens the window again.
+// ended, and that click is what opens the window again. The one that stays
+// runs from a copy of its own: macOS can take away the file of a downloaded
+// program when its icon is moved or replaced, and that hung the launcher.
 func detach() bool {
 	const mark = "HFL_ON_ITS_OWN"
 	if os.Getenv(mark) != "" || bundle() == "" {
@@ -59,6 +61,11 @@ func detach() bool {
 	exe, err := os.Executable()
 	if err != nil {
 		return false
+	}
+	if own, err := ownCopy(filepath.Join(dataDir(), "program"), exe); err == nil {
+		exe = own
+	} else {
+		log.Printf("running from the downloaded file: %v", err)
 	}
 	c := exec.Command(exe, os.Args[1:]...)
 	c.Env = append(os.Environ(), mark+"=1")

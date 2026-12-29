@@ -154,3 +154,30 @@ func TestMacWindow(t *testing.T) {
 		t.Errorf("got %q for another folder", got)
 	}
 }
+
+func TestMacOwnCopy(t *testing.T) {
+	dir, exe := filepath.Join(t.TempDir(), "a", "program"), filepath.Join(t.TempDir(), "x")
+	var old os.FileInfo
+	for i, text := range []string{"one", "one", "two"} {
+		os.WriteFile(exe, []byte(text), 0o644)
+		p, err := ownCopy(dir, exe)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := os.ReadFile(p)
+		st, _ := os.Stat(p)
+		if string(b) != text || st.Mode().Perm() != 0o755 {
+			t.Errorf("%d: %q, %v", i, b, st.Mode())
+		}
+		if i > 0 && os.SameFile(old, st) != (i == 1) {
+			t.Errorf("%d: the file was swapped at the wrong time", i)
+		}
+		old = st
+	}
+	if l, _ := os.ReadDir(dir); len(l) != 1 {
+		t.Errorf("left %d files", len(l))
+	}
+	if _, err := ownCopy(dir, exe+"none"); err == nil {
+		t.Error("a missing program gave no error")
+	}
+}

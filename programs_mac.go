@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -175,4 +176,37 @@ func windowPID(ps, profile string) string {
 		}
 	}
 	return ""
+}
+
+// ownCopy puts the program file in dir, unless the same one is there already.
+// A copy that is still running keeps its old file, because the new one is
+// swapped in and not written over it.
+func ownCopy(dir, exe string) (string, error) {
+	want, err := os.ReadFile(exe)
+	if err != nil {
+		return "", err
+	}
+	to := filepath.Join(dir, "LetsPlayRadio")
+	if have, err := os.ReadFile(to); err == nil && bytes.Equal(have, want) {
+		return to, nil
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	next, err := os.CreateTemp(dir, "next-")
+	if err != nil {
+		return "", err
+	}
+	defer os.Remove(next.Name())
+	_, err = next.Write(want)
+	if err2 := next.Chmod(0o755); err == nil {
+		err = err2
+	}
+	if err2 := next.Close(); err == nil {
+		err = err2
+	}
+	if err != nil {
+		return "", err
+	}
+	return to, os.Rename(next.Name(), to)
 }

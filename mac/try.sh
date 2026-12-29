@@ -29,15 +29,20 @@ hello=$(curl -fsS "$base/hello?t=$token"); echo "$hello"
 api() { curl -fsS -b "hfl=$token" -H "X-HFL: 1" "$@"; }
 sleep 6
 screencapture -x "$out/window.png" || echo "no picture of the screen"
-echo "--- copies running"; pgrep -fl LetsPlayRadio
-[ "$(pgrep -f MacOS/LetsPlayRadio | wc -l | tr -d ' ')" = 1 ]
+echo "--- copies running"; pgrep -lx LetsPlayRadio
+[ "$(pgrep -x LetsPlayRadio | wc -l | tr -d ' ')" = 1 ]
 
 echo "--- a second click opens the same copy"
 open "/Applications/Let's Play Radio.app"; sleep 4
 pages() { ps -axww -o args= | grep -c -- "--type=renderer.*HamFieldLauncher/window" || true; }
 echo "browser pages: $(pages)"; tail -5 "$data/launcher.log"
 [ "$(cat "$data/running.txt")" = "$url" ]
-[ "$(pgrep -f MacOS/LetsPlayRadio | wc -l | tr -d ' ')" = 1 ]
+[ "$(pgrep -x LetsPlayRadio | wc -l | tr -d ' ')" = 1 ]
+
+echo "--- it survives its icon being taken away"
+mv "/Applications/Let's Play Radio.app" /tmp/; sleep 3
+curl -fsS -m 5 "$base/hello?t=$token"; echo
+mv "/tmp/Let's Play Radio.app" /Applications/
 
 echo "--- programs"
 api "$base/api/programs" > "$out/programs.json"
@@ -53,5 +58,5 @@ api "$base/app.js" | grep -c "Everything on this Mac"
 
 echo "--- it ends by itself"
 pkill -f "HamFieldLauncher/window" || true
-for _ in $(seq 60); do pgrep -f MacOS/LetsPlayRadio >/dev/null || { echo ended; exit 0; }; sleep 5; done
+for _ in $(seq 60); do pgrep -x LetsPlayRadio >/dev/null || { echo ended; exit 0; }; sleep 5; done
 echo "still running 5 minutes after its window closed"; exit 1
