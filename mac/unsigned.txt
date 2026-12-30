@@ -1,0 +1,9 @@
+THIS TEST BUILD IS NOT SIGNED WITH AN APPLE DEVELOPER ID
+
+macOS blocks it the first time. You allow it once:
+- macOS 13 or 14: hold Control, click Let's Play Radio, choose Open, and press
+  Open again.
+- macOS 15 or newer: open it and press Done. Then open System Settings,
+  Privacy & Security, scroll down, and press Open Anyway.
+
+If macOS says the program contains malware, do not open it.

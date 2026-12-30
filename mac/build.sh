@@ -30,6 +30,7 @@ else
 fi
 codesign --verify --strict --verbose=2 "$app"
 cp mac/README.txt "$out/disk/Read me first.txt"
+[ -n "$SIGN_AS" ] || cp mac/unsigned.txt "$out/disk/If macOS blocks it.txt"
 ln -s /Applications "$out/disk/Applications"
 dmg="dist/LetsPlayRadio-$v-mac.dmg"
 rm -f "$dmg"
