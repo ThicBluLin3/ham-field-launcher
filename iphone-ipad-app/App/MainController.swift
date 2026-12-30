@@ -91,7 +91,8 @@ final class MainController: UIViewController {
         case "share":
             guard let f = file(body) else { return reply(nil, "file") }
             let share = UIActivityViewController(activityItems: [f], applicationActivities: nil)
-            share.completionWithItemsHandler = { _, done, _, _ in reply(done, nil) }
+            var told = false // some choices in the sheet report twice
+            share.completionWithItemsHandler = { _, done, _, _ in if !told { told = true; reply(done, nil) } }
             share.popoverPresentationController?.sourceView = bar
             share.popoverPresentationController?.sourceRect = CGRect(x: bar.bounds.midX, y: 0, width: 1, height: 1)
             present(share, animated: true)
@@ -106,9 +107,9 @@ final class MainController: UIViewController {
             mailed = { reply($0, nil) }
             present(mail, animated: true)
         case "parks":
-            Task { reply(await Parks.shared.info() ?? NSNull(), nil) }
+            Task { reply(orNull(await Parks.shared.info()), nil) }
         case "parks.load":
-            Task { do { reply(try await Parks.shared.load() ?? NSNull(), nil) } catch { reply(nil, "download") } }
+            Task { do { reply(orNull(try await Parks.shared.load()), nil) } catch { reply(nil, "download") } }
         case "parks.find":
             let q = body["q"] as? String ?? "", lat = body["lat"] as? Double, lon = body["lon"] as? Double
             Task { reply(await Parks.shared.find(q, lat: lat, lon: lon), nil) }
@@ -134,9 +135,9 @@ final class MainController: UIViewController {
 private final class Relay: NSObject, WKScriptMessageHandlerWithReply {
     weak var to: MainController?
     init(_ to: MainController) { self.to = to }
-    func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void) {
-        guard m.frameInfo.isMainFrame, m.frameInfo.securityOrigin.protocol == Pages.scheme, let to, let body = m.body as? [String: Any] else { return replyHandler(nil, "refused") }
-        to.asked(body, reply: replyHandler)
+    func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) async -> (Any?, String?) {
+        guard m.frameInfo.isMainFrame, m.frameInfo.securityOrigin.protocol == Pages.scheme, let to, let body = m.body as? [String: Any] else { return (nil, "refused") }
+        return await withCheckedContinuation { go in to.asked(body) { go.resume(returning: ($0, $1)) } }
     }
 }
 
@@ -147,11 +148,11 @@ extension MainController: UITabBarDelegate {
 }
 
 extension MainController: WKNavigationDelegate, WKUIDelegate {
-    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        guard let url = action.request.url else { return decisionHandler(.cancel) }
-        if url.scheme == Pages.scheme { return decisionHandler(.allow) }
-        decisionHandler(.cancel)
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
+        guard let url = action.request.url else { return .cancel }
+        if url.scheme == Pages.scheme { return .allow }
         outside(url)
+        return .cancel
     }
 
     /// A link that opens a new window goes to Safari, inside the app.

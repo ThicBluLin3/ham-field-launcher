@@ -1,10 +1,12 @@
 #!/bin/bash
-# Runs the tests on the newest simulated iPhone and iPad, and gets the pictures out.
+# Runs the tests on the newest simulated iPhone and iPad, or the one named, and
+# gets the pictures out.
 set -uo pipefail
 cd "$(dirname "$0")"
 mkdir -p results
 bad=0
-for kind in iPhone iPad; do
+[ $# -gt 0 ] || set -- iPhone iPad
+for kind in "$@"; do
   id=$(xcrun simctl list devices available -j | python3 -c '
 import json, sys
 kind, found = sys.argv[1], []

@@ -37,7 +37,7 @@ final class UITests: XCTestCase {
         picture("1 home")
         button("ICS-214").tap()
         type("Net opened", in: web.textFields["What just happened?"])
-        button("Add").tap()
+        web.buttons["Add"].firstMatch.tap()
         XCTAssert(button("Net opened").waitForExistence(timeout: 10))
         picture("2 form")
         app.terminate()

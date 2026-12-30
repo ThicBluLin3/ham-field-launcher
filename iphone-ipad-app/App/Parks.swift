@@ -1,5 +1,8 @@
 import Foundation
 
+/// What the pages get for nothing is null.
+func orNull(_ v: Any?) -> Any { v ?? NSNull() }
+
 /// POTA's list of parks, kept in the app so it can be searched with no signal.
 actor Parks {
     static let shared = Parks()
@@ -113,7 +116,7 @@ actor Parks {
         }
         hits.sort { $0.km != $1.km ? $0.km < $1.km : $0.park.ref < $1.park.ref }
         return ["total": hits.count, "parks": hits.prefix(40).map { h -> [String: Any] in
-            ["ref": h.park.ref, "name": h.park.name, "where": h.park.place, "lat": h.park.lat ?? NSNull(), "lon": h.park.lon ?? NSNull()]
+            ["ref": h.park.ref, "name": h.park.name, "where": h.park.place, "lat": orNull(h.park.lat), "lon": orNull(h.park.lon)]
         }]
     }
 
