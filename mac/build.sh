@@ -10,13 +10,14 @@
 set -e
 cd "$(dirname "$0")/.."
 v=$(sed -n 's/^var version = "\([0-9.]*\)".*/\1/p' main.go)
+v=${VERSION:-$v} # a test build can claim another
 [ -n "$v" ] || { echo "no version in main.go"; exit 1; }
 out=dist/mac
 app="$out/disk/Let's Play Radio.app"
 rm -rf "$out"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 for a in arm64 amd64; do
-  GOOS=darwin GOARCH=$a CGO_ENABLED=0 go build -trimpath -buildvcs=false -o "$out/$a" .
+  GOOS=darwin GOARCH=$a CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-X main.version=$v" -o "$out/$a" .
 done
 lipo -create -output "$app/Contents/MacOS/launcher" "$out/arm64" "$out/amd64"
 clang -arch arm64 -arch x86_64 -mmacosx-version-min=13.0 -O2 -Wall -Werror -fobjc-arc \
