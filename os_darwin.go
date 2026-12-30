@@ -62,7 +62,7 @@ func detach() bool {
 	if err != nil {
 		return false
 	}
-	if own, err := ownCopy(filepath.Join(dataDir(), "program"), exe); err == nil {
+	if own, err := ownCopy(filepath.Join(dataDir(), "program"), bundle(), filepath.Base(exe)); err == nil {
 		exe = own
 	} else {
 		log.Printf("running from the downloaded file: %v", err)

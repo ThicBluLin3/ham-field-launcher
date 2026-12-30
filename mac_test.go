@@ -156,28 +156,34 @@ func TestMacWindow(t *testing.T) {
 }
 
 func TestMacOwnCopy(t *testing.T) {
-	dir, exe := filepath.Join(t.TempDir(), "a", "program"), filepath.Join(t.TempDir(), "x")
+	dir, app := filepath.Join(t.TempDir(), "a", "program"), filepath.Join(t.TempDir(), "My App.app")
+	exe, info := filepath.Join(app, "Contents", "MacOS", "x"), filepath.Join(app, "Contents", "Info.plist")
+	os.MkdirAll(filepath.Dir(exe), 0o755)
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(dir, "LetsPlayRadio"), []byte("an older kind of copy"), 0o755)
 	var old os.FileInfo
-	for i, text := range []string{"one", "one", "two"} {
-		os.WriteFile(exe, []byte(text), 0o644)
-		p, err := ownCopy(dir, exe)
+	for i, text := range []string{"one", "one", "two", "two"} {
+		os.WriteFile(exe, []byte(text), 0o755)
+		os.WriteFile(info, []byte{byte(i / 3)}, 0o644) // the last round changes only this file
+		p, err := ownCopy(dir, app, "x")
 		if err != nil {
 			t.Fatal(err)
 		}
 		b, _ := os.ReadFile(p)
 		st, _ := os.Stat(p)
-		if string(b) != text || st.Mode().Perm() != 0o755 {
-			t.Errorf("%d: %q, %v", i, b, st.Mode())
+		side, _ := os.ReadFile(filepath.Join(filepath.Dir(p), "..", "Info.plist"))
+		if string(b) != text || st.Mode().Perm() != 0o755 || len(side) != 1 || side[0] != byte(i/3) {
+			t.Errorf("%d: %q, %v, %v", i, b, st.Mode(), side)
 		}
 		if i > 0 && os.SameFile(old, st) != (i == 1) {
-			t.Errorf("%d: the file was swapped at the wrong time", i)
+			t.Errorf("%d: the app was swapped at the wrong time", i)
 		}
 		old = st
 	}
 	if l, _ := os.ReadDir(dir); len(l) != 1 {
 		t.Errorf("left %d files", len(l))
 	}
-	if _, err := ownCopy(dir, exe+"none"); err == nil {
-		t.Error("a missing program gave no error")
+	if _, err := ownCopy(dir, app, "none"); err == nil {
+		t.Error("an app without its program gave no error")
 	}
 }

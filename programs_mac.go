@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -178,35 +180,67 @@ func windowPID(ps, profile string) string {
 	return ""
 }
 
-// ownCopy puts the program file in dir, unless the same one is there already.
-// A copy that is still running keeps its old file, because the new one is
-// swapped in and not written over it.
-func ownCopy(dir, exe string) (string, error) {
-	want, err := os.ReadFile(exe)
+// ownCopy puts a copy of the whole app in dir, unless the same one is there
+// already, and gives the program inside it. It copies everything, because the
+// program's signature also covers the files beside it. A copy that is still
+// running keeps its old program, because the new one is swapped in and not
+// written over it.
+func ownCopy(dir, app, program string) (string, error) {
+	to := filepath.Join(dir, "app")
+	exe := filepath.Join(to, "Contents", "MacOS", program)
+	want, err := appFiles(app)
 	if err != nil {
 		return "", err
 	}
-	to := filepath.Join(dir, "LetsPlayRadio")
-	if have, err := os.ReadFile(to); err == nil && bytes.Equal(have, want) {
-		return to, nil
+	if _, ok := want[filepath.Join("Contents", "MacOS", program)]; !ok {
+		return "", errors.New("the app has no program in it")
+	}
+	if have, err := appFiles(to); err == nil && maps.EqualFunc(have, want, bytes.Equal) {
+		return exe, nil
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
-	next, err := os.CreateTemp(dir, "next-")
+	next, err := os.MkdirTemp(dir, "next-")
 	if err != nil {
 		return "", err
 	}
-	defer os.Remove(next.Name())
-	_, err = next.Write(want)
-	if err2 := next.Chmod(0o755); err == nil {
-		err = err2
+	defer os.RemoveAll(next)
+	for name, b := range want {
+		f := filepath.Join(next, "app", name)
+		if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
+			return "", err
+		}
+		mode := os.FileMode(0o644)
+		if filepath.Dir(name) == filepath.Join("Contents", "MacOS") {
+			mode = 0o755
+		}
+		if err := os.WriteFile(f, b, mode); err != nil {
+			return "", err
+		}
 	}
-	if err2 := next.Close(); err == nil {
-		err = err2
-	}
-	if err != nil {
+	if err := os.Rename(to, filepath.Join(next, "old")); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return "", err
 	}
-	return to, os.Rename(next.Name(), to)
+	os.Remove(filepath.Join(dir, "LetsPlayRadio")) // from the first test versions
+	return exe, os.Rename(filepath.Join(next, "app"), to)
+}
+
+// appFiles reads every file of an app, by its path inside the app.
+func appFiles(app string) (map[string][]byte, error) {
+	files := map[string][]byte{}
+	err := filepath.WalkDir(app, func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		if !d.Type().IsRegular() {
+			return errors.New("unexpected file in the app: " + d.Name())
+		}
+		name, err := filepath.Rel(app, p)
+		if err == nil {
+			files[name], err = os.ReadFile(p)
+		}
+		return err
+	})
+	return files, err
 }
