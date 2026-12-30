@@ -55,7 +55,7 @@ export function callPages(app) {
     newestAt = Date.now(); return newest = out;
   }
   // A saved list is one file in the browser's store, with its parts in a row.
-  const slot = l => new URL("saved/" + l.dir, location.href.split("#")[0]).href;
+  const slot = l => new URL("saved/" + l.dir, globalThis.lprNative ? "https://letsplayradio.com/forms/" : location.href.split("#")[0]).href;
   async function fromPhone(l) {
     const r = await (await caches.open(STORE)).match(slot(l)); if (!r) throw new Error("gone");
     const b = await r.blob(), at = []; l.sizes.reduce((a, n, i) => (at[i] = a, a + n), 0);

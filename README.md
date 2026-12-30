@@ -22,6 +22,8 @@ One window for ham radio in the field on Windows, made for RACES and POTA.
 
 The phone version is in [docs/forms](docs/forms). It has the ICS forms, live POTA spots, a contact log with ADIF export, channels, checklists, the calculators and callsign lookup. The callsign lists are made each week from the FCC's public files by [a workflow](.github/workflows/callsigns.yml), and kept on the branch `callsign-lists`. It is a web page that can be added to the Home Screen, works with no signal, and sends the PDF through the phone's own mail app. `calc.js`, `forms.js` and `pdf.js` there are copies of the ones in `web`, and `go test .` checks that they match.
 
+An iPhone and iPad app made from the same pages is in [iphone-ipad-app](iphone-ipad-app). It is not in the App Store yet.
+
 ## Get it
 
 Download [HamFieldLauncher.zip](https://github.com/ThicBluLin3/ham-field-launcher/raw/main/HamFieldLauncher.zip), unzip it and run `HamFieldLauncher.exe`. It needs Windows 10 or 11, 32-bit or 64-bit.
@@ -38,4 +40,4 @@ Map outlines come from Natural Earth and the US Census Bureau, by way of the `wo
 
 ## License
 
-Free and open source under the [GNU General Public License](LICENSE), version 3 or later. Credits for the work of others in the program are in [web/credits.txt](web/credits.txt). The radio programs it opens or downloads are separate and have their own licenses.
+Free and open source under the [GNU General Public License](LICENSE), version 3 or later, with an [additional permission for app stores](LICENSE-APP-STORE.md). Credits for the work of others in the program are in [web/credits.txt](web/credits.txt). The radio programs it opens or downloads are separate and have their own licenses.

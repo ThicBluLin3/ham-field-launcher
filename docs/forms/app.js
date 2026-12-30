@@ -2,12 +2,15 @@
 // POTA spots and contacts in field.js, calculators in tools.js, and callsigns in calls.js. What is on each form, its PDF and its
 // text come from forms.js, which is the same file the PC program uses.
 // Everything typed stays in this browser until the user sends it.
+// The iPhone and iPad app shows these same pages. There, window.lprNative does
+// what a web page can't (see iphone-ipad-app/App/native.js). Elsewhere it is not set.
 import { kinds, formNo, blank, rows, stamp, when, textOf, pdfOf, fileName, subject, fromChannel } from "./forms.js";
 import { radioPages } from "./radio.js";
 import { fieldPages } from "./field.js";
 import { toolPages } from "./tools.js";
 import { callPages } from "./calls.js";
 
+const native = window.lprNative;
 const $ = (s, e = document) => e.querySelector(s), page = $("#page"), dlg = $("#dlg");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const on = (s, type, fn, e = page) => e.querySelectorAll(s).forEach(n => n.addEventListener(type, fn));
@@ -44,7 +47,8 @@ const back = () => { if (deep) history.back(); else go("", true); };
 addEventListener("hashchange", () => { if (dlg.open) dlg.close(); draw(); });
 function draw() {
   const at = here(), f = at.startsWith("form/") && find(at.slice(5));
-  if (f) editor(f); else if (at === "details") aboutYou(); else if (!radio.draw(at) && !ground.draw(at) && !tools.draw(at) && !calls.draw(at)) home();
+  if (f) editor(f); else if (at === "details") aboutYou(); else if (!radio.draw(at) && !ground.draw(at) && !tools.draw(at) && !calls.draw(at) && !more?.draw(at)) home();
+  native?.at(at);
   scrollTo(0, 0); page.focus({ preventScroll: true });
 }
 function top(title, sub, isHome) {
@@ -74,12 +78,12 @@ function home() {
   page.innerHTML = `${un.length ? `<section class="alert"><b>${some(un.length, "form")} waiting to be sent.</b> ${navigator.onLine ? "Your phone looks to be online." : "Your phone is offline. Winlink and fldigi still work by radio."}<div class="row">${un.map(f => `<button class="btn" data-send="${esc(f.id)}">Send ${formNo(f.kind)}</button>`).join("")}</div></section>` : ""}
   <div id="install"></div>
   <ul class="items"><li><button class="item" id="details"><b>${known ? esc([details.inc, details.call || details.name].filter(Boolean).join(", ")) : "Your details and this activation"}</b><span>${known ? "Every new form starts with these details. Change them here." : "Fill this in once, and every new form starts with it."}</span></button></li></ul>
-  <div class="tiles">${ground.tiles()}${radio.tiles()}${calls.tiles()}${tools.tiles()}</div>
+  <div class="tiles">${ground.tiles()}${radio.tiles()}${calls.tiles()}${tools.tiles()}${more ? more.tiles() : ""}</div>
   ${list.length ? `<h2>Your forms</h2><ul class="items">${list.map(f => `<li><button class="item" data-f="${esc(f.id)}"><b>${esc(heading(f))}</b><span>${esc([f.data.inc, kinds[f.kind].about(f.data)].filter(Boolean).join(", "))}</span>${stateOf(f)}</button></li>`).join("")}</ul>` : ""}
   <h2>Start a form</h2><ul class="items">${order.map(k => `<li><button class="item" data-new="${k}"><b>${formNo(k)} ${esc(kinds[k].name.toLowerCase())}</b><span>${esc(use(k))}</span></button></li>`).join("")}</ul>
   <p class="small dim" id="ready"></p>
-  <p class="small dim">Your forms, contacts and lists are kept in this browser on this phone, and nowhere else. Clearing the browser's data removes them, so send or save what matters.</p>
-  <p class="small dim">The layouts follow FEMA's forms, and the usual ARES and RACES layout for the ICS-309. Check whether your agency requires its own.</p>`;
+  <p class="small dim">${native ? "Your forms, contacts and lists are kept in this app on this phone. Deleting the app removes them, so send or save what matters." : "Your forms, contacts and lists are kept in this browser on this phone, and nowhere else. Clearing the browser's data removes them, so send or save what matters."}</p>
+  <p class="small dim">The layouts follow FEMA's forms, and the usual ARES and RACES layout for the ICS-309. Check whether your agency requires its own.</p>${native ? native.about : ""}`;
   on("#details", "click", () => go("details")); on("[data-go]", "click", e => go(e.currentTarget.dataset.go));
   on("[data-f]", "click", e => go("form/" + e.currentTarget.dataset.f));
   on("[data-new]", "click", e => start(e.currentTarget.dataset.new));
@@ -103,14 +107,14 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); offer = e; in
 addEventListener("appinstalled", () => { offer = null; install(); });
 function install() {
   const n = $("#install"); if (!n) return;
-  n.innerHTML = installed() || !(apple || offer) ? "" : `<section class="panel"><p><b>Add this to your Home Screen ${forms.length ? "" : "first"}</b></p>${apple
+  n.innerHTML = native || installed() || !(apple || offer) ? "" : `<section class="panel"><p><b>Add this to your Home Screen ${forms.length ? "" : "first"}</b></p>${apple
     ? `<p>In Safari, tap Share, then Add to Home Screen. On newer iPhones, Share is behind the three dots, and "Open as Web App" should be on.</p><p>Then use it from the Home Screen. An iPhone may erase what you type in Safari after a week without a visit, and what you start in Safari does not move across.</p>`
     : `<p>It opens like any other app, and works with no signal.</p><button class="btn main" id="add">Add it</button>`}</section>`;
   on("#add", "click", async () => { const o = offer; offer = null; await o.prompt(); install(); }, n);
 }
 let kept = false;
-function ready() { const n = $("#ready"); if (n) n.textContent = kept ? "Ready to use with no signal." : "serviceWorker" in navigator ? "Not ready to use with no signal yet. Keep this open for a moment while you are online." : "This browser can't open the forms with no signal."; }
-if ("serviceWorker" in navigator) {
+function ready() { const n = $("#ready"); if (n) n.textContent = native ? "Forms, contacts, channels, checklists and calculators work with no signal." : kept ? "Ready to use with no signal." : "serviceWorker" in navigator ? "Not ready to use with no signal yet. Keep this open for a moment while you are online." : "This browser can't open the forms with no signal."; }
+if (!native && "serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js").catch(() => { });
   // A newer version has arrived. Show it now if nothing is open, or next time.
   if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener("controllerchange", () => { if (!here() && !dlg.open) location.reload(); }, { once: true });
@@ -214,7 +218,7 @@ dlg.addEventListener("close", () => { if (!dlg.open) shut(); });
 
 // ---- PDF and email ----------------------------------------------------------------
 const fileOf = f => new File([pdfOf(f)], fileName(f) + ".pdf", { type: "application/pdf" });
-const keep = f => download(fileOf(f));
+const keep = f => native ? native.show(fileOf(f)) : download(fileOf(f));
 function download(file) {
   const a = document.createElement("a"), url = URL.createObjectURL(file);
   a.href = url; a.download = file.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
@@ -224,13 +228,13 @@ const mailto = (to, title, text) => `mailto:${people(to).map(a => encodeURICompo
 
 function send(f) {
   let file; try { file = fileOf(f); } catch (e) { return toast(e.message); }
-  const share = !!navigator.canShare?.({ files: [file] }), up = navigator.onLine, fits = mailto("", subject(f), textOf(f)).length < 12000;
+  const share = !!native || !!navigator.canShare?.({ files: [file] }), up = navigator.onLine, fits = mailto("", subject(f), textOf(f)).length < 12000;
   sheet(`<h2 tabindex="-1" autofocus>Send ${formNo(f.kind)}</h2><form>
   <label>To<input name="to" type="email" multiple value="${esc(f.to || details.email)}" placeholder="eoc@example.org" autocomplete="email"></label>
   <label>Subject<input name="title" value="${esc(subject(f))}" maxlength="150"></label>
   <p class="warnline"><b>Ordinary email is not private.</b> Leave out patient names, medical details and anything else that must stay private.</p>
   ${up ? "" : `<p class="warnline"><b>Your phone is offline.</b> Keep the form to send later, or send it by radio.</p>`}
-  <div class="way"><button class="btn wide ${up ? "main" : ""}" value="${share ? "share" : "save"}">${share ? "Send the PDF" : "Save the PDF, then open email"}</button><p class="small dim">${share ? "Choose your mail app from the list. The address is copied, so you can paste it into To." : "This browser can't attach the PDF for you. Add it to the email from your downloads."}</p></div>
+  <div class="way"><button class="btn wide ${up ? "main" : ""}" value="${share ? "share" : "save"}">${share ? "Send the PDF" : "Save the PDF, then open email"}</button><p class="small dim">${native?.mails ? "Opens an email with the address filled in and the PDF attached." : share ? "Choose your mail app from the list. The address is copied, so you can paste it into To." : "This browser can't attach the PDF for you. Add it to the email from your downloads."}</p></div>
   ${fits ? `<div class="way"><button class="btn wide" value="text">Send as text, no PDF</button><p class="small dim">Opens your mail app with everything filled in, and the form typed out in the email.</p></div>` : `<p class="small dim">This form is too long to send as text, so send the PDF.</p>`}
   <div class="way"><button class="btn wide ${up ? "" : "main"}" value="later">Send later</button><p class="small dim">It waits at the top of the first screen. It does not go by itself.</p></div>
   <button type="button" class="btn wide" data-close>Cancel</button></form>`);
@@ -245,9 +249,15 @@ function send(f) {
   form.onsubmit = async e => {
     e.preventDefault(); const way = e.submitter?.value, to = form.to.value.trim(), title = form.title.value.trim();
     if (way === "later") { mark("unsent"); dlg.close(); return toast("Waiting to be sent."); }
+    if (native?.mails) { // Apple's Mail says whether it went, so there is no need to ask
+      const did = await native.mail({ to: people(to), subject: title, text: way === "text" ? textOf(f) : `${title}\n\nThe form is attached as a PDF.\n`, file: way === "share" ? file : null });
+      if (did === "sent") { mark("sent"); dlg.close(); return toast("Handed to Mail. With no signal, it waits in Mail's Outbox."); }
+      if (did === "saved") { mark("unsent"); dlg.close(); return toast("Saved as a draft in Mail. It is not sent yet."); }
+      return did === "failed" ? toast("Mail could not take the message. Try again.") : undefined;
+    }
     if (way === "share") { // straight away, because the phone allows it only right after a touch
       if (to) navigator.clipboard?.writeText(people(to).join(", ")).catch(() => { });
-      try { await navigator.share({ files: [file], title }); } catch (x) { if (x.name !== "AbortError") toast("The phone could not share the PDF. Try sending it as text, or use See PDF."); return; }
+      try { await (native ? native.share(file) : navigator.share({ files: [file], title })); } catch (x) { if (x.name !== "AbortError") toast("The phone could not share the PDF. Try sending it as text, or use See PDF."); return; }
       return went("");
     }
     if (way === "save") keep(f);
@@ -263,10 +273,15 @@ const radio = radioPages({ $, esc, on, page, dlg, sheet, toast, go, back, top, r
 const ground = fieldPages({
   $, esc, on, page, dlg, sheet, toast, go, back, top, read, put, some, here,
   details: change => { if (!change) return details; const next = { ...details, ...change }; if (!put(KD, next)) return false; return details = next; },
-  share: { can: file => !!navigator.canShare?.({ files: [file] }), send: file => navigator.share({ files: [file], title: file.name }), save: download },
+  share: native ? { can: () => true, send: native.share, save: native.save } : { can: file => !!navigator.canShare?.({ files: [file] }), send: file => navigator.share({ files: [file], title: file.name }), save: download },
 });
 const tools = toolPages({ $, esc, on, page, go, top, read, put, here, place: ground.place, locate: ground.locate });
 const calls = callPages({ $, esc, on, page, toast, top, read, put, here, logIt: ground.start });
+const more = native?.pages({ $, esc, on, page, dlg, sheet, toast, go, top, here, some, place: ground.place, locate: ground.locate, away: ground.away, activate: ground.activate });
+if (native) {
+  native.failed = () => toast("Not saved. The phone may be full.");
+  native.open = to => { if (dlg.open) dlg.close(); deep = false; go(to, true); }; // a tab at the bottom was tapped
+}
 addEventListener("storage", e => { // changed in another window
   if (e.key && !e.key.startsWith("ics.")) return;
   forms = load(); details = read(KD) || {}; radio.load(); ground.load(); tools.load(); calls.load(); if (!dlg.open) draw();
