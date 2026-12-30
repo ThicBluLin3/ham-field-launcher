@@ -24,6 +24,7 @@ static NSString *const bridge = @""
 @property NSString *address;                  // the file in which the launcher leaves its address
 @property NSURL *home;
 @property NSMapTable<WKDownload *, NSURL *> *saving;
+@property id awake;
 @property CLLocationManager *locator;
 @property (copy) void (^located)(id, NSString *);
 @end
@@ -35,6 +36,7 @@ static NSString *const bridge = @""
 	self.saving = [NSMapTable strongToStrongObjectsMapTable];
 	[self makeMenu];
 	WKWebViewConfiguration *c = [WKWebViewConfiguration new];
+	c.mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeNone; // the ID reminder's beep
 	[c.userContentController addUserScript:[[WKUserScript alloc] initWithSource:bridge injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES]];
 	[c.userContentController addScriptMessageHandlerWithReply:self contentWorld:WKContentWorld.pageWorld name:@"app"];
 	self.window = [self windowWith:c size:NSMakeSize(1240, 820)];
@@ -46,6 +48,13 @@ static NSString *const bridge = @""
 	[self.window makeKeyAndOrderFront:nil];
 	[NSApp activateIgnoringOtherApps:YES];
 	[self startLauncher];
+
+	// Keep the ID reminder on time when the window is minimized or covered.
+	self.awake = [NSProcessInfo.processInfo beginActivityWithOptions:NSActivityUserInitiatedAllowingIdleSystemSleep reason:@"ID timer"];
+	NSTimer *t = [NSTimer timerWithTimeInterval:1 repeats:YES block:^(NSTimer *timer) {
+		if (!(self.window.occlusionState & NSWindowOcclusionStateVisible)) [self.web evaluateJavaScript:@"window.tick && tick(); 0" completionHandler:nil];
+	}];
+	[NSRunLoop.mainRunLoop addTimer:t forMode:NSRunLoopCommonModes];
 }
 
 // startLauncher runs the Go program. It leaves its address in a file, and it
@@ -93,6 +102,7 @@ static NSString *const bridge = @""
 	WKWebView *v = [[WKWebView alloc] initWithFrame:r configuration:c];
 	v.navigationDelegate = self;
 	v.UIDelegate = self;
+	[v addObserver:self forKeyPath:@"title" options:0 context:nil];
 	NSWindow *w = [[NSWindow alloc] initWithContentRect:r styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable backing:NSBackingStoreBuffered defer:NO];
 	w.releasedWhenClosed = NO;
 	w.tabbingMode = NSWindowTabbingModeDisallowed;
@@ -103,7 +113,11 @@ static NSString *const bridge = @""
 
 - (void)windowWillClose:(NSNotification *)n {
 	if (n.object == self.window) [NSApp terminate:nil];
-	else [self.others removeObject:n.object];
+	else {
+		NSWindow *w = n.object;
+		[w.contentView removeObserver:self forKeyPath:@"title"];
+		[self.others removeObject:w];
+	}
 }
 
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)a hasVisibleWindows:(BOOL)any {
@@ -187,7 +201,7 @@ static NSString *const bridge = @""
 	return (WKWebView *)w.contentView;
 }
 
-- (void)webView:(WKWebView *)v didFinishNavigation:(WKNavigation *)n {
+- (void)observeValueForKeyPath:(NSString *)k ofObject:(WKWebView *)v change:(NSDictionary *)c context:(void *)x {
 	if (v.title.length) v.window.title = v.title;
 }
 
@@ -272,6 +286,7 @@ static NSString *const bridge = @""
 	NSPrintInfo *i = [NSPrintInfo.sharedPrintInfo copy];
 	i.horizontalPagination = NSPrintingPaginationModeFit;
 	i.verticallyCentered = NO;
+	i.topMargin = i.bottomMargin = i.leftMargin = i.rightMargin = 34; // 12 mm, as the pages ask for
 	NSPrintOperation *o = [v printOperationWithPrintInfo:i];
 	o.view.frame = v.bounds; // without a size it prints empty pages
 	[o runOperationModalForWindow:v.window delegate:nil didRunSelector:nil contextInfo:nil];

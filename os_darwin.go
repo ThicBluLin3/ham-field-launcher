@@ -19,7 +19,7 @@ import (
 
 func init() {
 	catalogue, sources, sfInstaller = macCatalogue, macSources, macInstaller
-	pageText, say = macPage, macSay
+	pageText, say, printKey = macPage, macSay, "Command-P"
 	selfUpdates = false // the file the launcher updates itself from is for Windows
 }
 

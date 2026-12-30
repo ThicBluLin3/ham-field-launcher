@@ -36,6 +36,10 @@ const macSound = "In System Settings, open Sound, and set output and input back 
 var macPages = map[string][][2]string{
 	"index.html": {},
 	"app.js": {
+		// macOS slows the timers of a hidden page down, which would make the ID
+		// reminder late. The window (mac/window.m) then calls this every second.
+		{`setTimeout(tick, 1000 - Date.now() % 1000 + 5);`, `clearTimeout(window.nextTick); window.nextTick = setTimeout(tick, 1000 - Date.now() % 1000 + 5); window.tick = tick;`},
+		{`toast("Saved in your Downloads folder.");`, `toast("Choose where to keep the report.");`},
 		{`setInterval(() => api("ping", {}).catch(() => { }), 20000);`, `setInterval(() => api("ping", {}).catch(() => { }), 20000);
   addEventListener("pagehide", () => { fetch("/api/bye", { method: "POST", headers: { "X-HFL": "1" }, body: "{}", keepalive: true }).catch(() => { }); });`},
 		{"In Windows: Settings > Time & language > Date & time > Sync now.", "On the Mac: System Settings > General > Date & Time > Set time and date automatically."},

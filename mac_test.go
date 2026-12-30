@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -53,7 +54,7 @@ func TestMacPages(t *testing.T) {
 		for path, want := range map[string]string{"/": "text/html; charset=utf-8", "/app.js": "text/javascript; charset=utf-8", "/app.css": "text/css; charset=utf-8", "/none.js": "text/plain; charset=utf-8"} {
 			w := httptest.NewRecorder()
 			pages(static).ServeHTTP(w, httptest.NewRequest("GET", path, nil))
-			if got := w.Header().Get("Content-Type"); got != want {
+			if got := w.Header().Get("Content-Type"); got != want && (mac || runtime.GOOS != "darwin") { // a Mac has its own list of types
 				t.Errorf("mac %v, %s came as %s", mac, path, got)
 			}
 			if path == "/app.js" && strings.Contains(w.Body.String(), "Everything on this Mac") != mac {
