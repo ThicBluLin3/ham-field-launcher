@@ -29,13 +29,13 @@ hello=$(curl -fsS "$base/hello?t=$token"); echo "$hello"
 api() { curl -fsS -b "hfl=$token" -H "X-HFL: 1" "$@"; }
 sleep 6
 screencapture -x "$out/window.png" || echo "no picture of the screen"
-echo "--- copies running"; pgrep -lx LetsPlayRadio
+echo "--- copies running"; pgrep -lx LetsPlayRadio; pgrep -lx launcher
+[ "$(pgrep -x launcher | wc -l | tr -d ' ')" = 1 ]
 [ "$(pgrep -x LetsPlayRadio | wc -l | tr -d ' ')" = 1 ]
 
 echo "--- a second click opens the same copy"
 open "/Applications/Let's Play Radio.app"; sleep 4
-pages() { ps -axww -o args= | grep -c -- "--type=renderer.*HamFieldLauncher/window" || true; }
-echo "browser pages: $(pages)"; tail -5 "$data/launcher.log"
+tail -5 "$data/launcher.log"
 [ "$(cat "$data/running.txt")" = "$url" ]
 [ "$(pgrep -x LetsPlayRadio | wc -l | tr -d ' ')" = 1 ]
 
@@ -56,7 +56,7 @@ api -d '{}' "$base/api/updates/check" | tee "$out/updates.json" | jq -c '.items[
 api "$base/api/help" | jq -r . > "$out/report.txt"; head -20 "$out/report.txt"
 api "$base/app.js" | grep -c "Everything on this Mac"
 
-echo "--- it ends by itself"
-pkill -f "HamFieldLauncher/window" || true
-for _ in $(seq 60); do pgrep -x LetsPlayRadio >/dev/null || { echo ended; exit 0; }; sleep 5; done
-echo "still running 5 minutes after its window closed"; exit 1
+echo "--- it ends with its window"
+pkill -x LetsPlayRadio
+for _ in $(seq 20); do pgrep -x launcher >/dev/null || { echo ended; exit 0; }; sleep 1; done
+echo "still running 20 seconds after its window closed"; exit 1

@@ -11,9 +11,7 @@ To start
    the page below.
 4. Enter your callsign and grid square in Setup, and press Save.
 
-It opens in its own window if you have Chrome, Edge or Brave, and in your
-usual browser otherwise. To open it again, click its icon again. It closes by
-itself a few minutes after you close its window.
+It has its own window and does not need a browser. Close the window to quit.
 
 What is different from Windows
 - Programs are not installed for you. The launcher opens the maker's page, and

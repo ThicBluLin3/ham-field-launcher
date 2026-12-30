@@ -139,7 +139,35 @@ func messageBox(title, text string) {
 
 var browser *exec.Cmd // the window, when the launcher opened its own
 
+// ownWindow tells which process shows the page, and the file in which it waits
+// for the address. The app's own window (mac/window.m) sets it. Without it, as
+// when the launcher is started by itself, the page is shown in a browser.
+var ownWindow = func() (w struct {
+	pid  int
+	file string
+}) {
+	pid, file, _ := strings.Cut(os.Getenv("HFL_WINDOW"), " ")
+	w.pid, _ = strconv.Atoi(pid)
+	w.file = file
+	return w
+}()
+
+// windowOpen reports whether the app's own window is still there.
+func windowOpen() (open, own bool) {
+	if ownWindow.pid <= 1 {
+		return false, false
+	}
+	return syscall.Kill(ownWindow.pid, 0) == nil, true
+}
+
 func openWindow(url, dir string) {
+	if ownWindow.file != "" {
+		os.Unsetenv("HFL_WINDOW") // not for the programs started from here
+		if err := os.WriteFile(ownWindow.file, []byte(url+"\n"), 0o600); err != nil {
+			fatal("The window could not be opened.\n" + err.Error())
+		}
+		return
+	}
 	for _, app := range []string{"Google Chrome", "Microsoft Edge", "Brave Browser", "Chromium"} {
 		for _, root := range macAppDirs() {
 			b := filepath.Join(root, app+".app", "Contents", "MacOS", app)
@@ -164,6 +192,9 @@ func openWindow(url, dir string) {
 // showWindow brings the open window to the front, and reports whether there
 // was one. A second start would otherwise put another window on top of it.
 func showWindow(url, dir string) bool {
+	if ownWindow.file != "" {
+		return false
+	}
 	r, err := http.Get(strings.Replace(url, "/?t=", "/hello?t=", 1))
 	if err != nil {
 		return false

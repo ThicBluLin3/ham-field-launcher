@@ -61,7 +61,13 @@ func main() {
 	// A second start opens another window on the copy that is already running.
 	runFile := filepath.Join(dir, "running.txt")
 	if b, err := os.ReadFile(runFile); err == nil && !resuming {
-		if u := strings.TrimSpace(string(b)); alreadyRunning(u) {
+		u := strings.TrimSpace(string(b))
+		if _, own := windowOpen(); own { // the last copy may be ending, as its window just closed
+			for i := 0; i < 30 && alreadyRunning(u); i++ {
+				time.Sleep(200 * time.Millisecond)
+			}
+		}
+		if alreadyRunning(u) {
 			if !showWindow(u, dir) {
 				openWindow(u, dir)
 			}
@@ -144,11 +150,7 @@ func main() {
 	} else {
 		fmt.Println(url)
 	}
-	for range time.Tick(5 * time.Second) {
-		if idleTicks.Add(1) > maxIdleTicks {
-			break
-		}
-	}
+	waitForClose()
 	s.up.installing.Lock() // let a running installer finish; a check can be dropped
 	if self.pending() {
 		if err := self.apply(); err != nil {
@@ -160,6 +162,27 @@ func main() {
 		closeWindow() // not when a newer copy took over, whose window is in the same browser
 	}
 	log.Print("window closed, exiting")
+}
+
+// waitForClose returns when the window is gone. The Mac version can see its own
+// window. Elsewhere, the window's page checks in until it is closed.
+func waitForClose() {
+	for {
+		open, own := windowOpen()
+		if !own {
+			break
+		}
+		if !open {
+			return
+		}
+		idleTicks.Store(0)
+		time.Sleep(time.Second)
+	}
+	for range time.Tick(5 * time.Second) {
+		if idleTicks.Add(1) > maxIdleTicks {
+			return
+		}
+	}
 }
 
 // pageText changes the wording of a page, and say that of a message, where the

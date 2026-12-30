@@ -73,3 +73,5 @@ func runningFile() string { return "" }
 func detach() bool                   { return false } // only a Mac needs it
 func showWindow(string, string) bool { return false }
 func closeWindow()                   {}
+
+func windowOpen() (open, own bool) { return false, false }

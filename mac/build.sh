@@ -18,16 +18,21 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 for a in arm64 amd64; do
   GOOS=darwin GOARCH=$a CGO_ENABLED=0 go build -trimpath -buildvcs=false -o "$out/$a" .
 done
-lipo -create -output "$app/Contents/MacOS/LetsPlayRadio" "$out/arm64" "$out/amd64"
+lipo -create -output "$app/Contents/MacOS/launcher" "$out/arm64" "$out/amd64"
+clang -arch arm64 -arch x86_64 -mmacosx-version-min=13.0 -O2 -Wall -Werror -fobjc-arc \
+  -framework Cocoa -framework WebKit -framework CoreLocation \
+  -o "$app/Contents/MacOS/LetsPlayRadio" mac/window.m
 sed "s/VERSION/$v/" mac/Info.plist > "$app/Contents/Info.plist"
 plutil -lint "$app/Contents/Info.plist"
 cp mac/icon.icns "$app/Contents/Resources/icon.icns"
 cp LICENSE "$app/Contents/Resources/LICENSE.txt"
 if [ -n "$SIGN_AS" ]; then
-  codesign --force --options runtime --timestamp --sign "$SIGN_AS" "$app"
+  sign() { codesign --force --options runtime --timestamp --sign "$SIGN_AS" "$@"; }
 else
-  codesign --force --sign - "$app"
+  sign() { codesign --force --sign - "$@"; }
 fi
+sign --identifier com.letsplayradio.launcher.program "$app/Contents/MacOS/launcher"
+sign --entitlements mac/window.entitlements "$app"
 codesign --verify --strict --verbose=2 "$app"
 cp mac/README.txt "$out/disk/Read me first.txt"
 [ -n "$SIGN_AS" ] || cp mac/unsigned.txt "$out/disk/If macOS blocks it.txt"

@@ -11,7 +11,10 @@
 	<key>CFBundleVersion</key><string>VERSION</string>
 	<key>LSMinimumSystemVersion</key><string>13.0</string>
 	<key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
-	<key>LSUIElement</key><true/>
+	<key>NSHighResolutionCapable</key><true/>
+	<key>NSPrincipalClass</key><string>NSApplication</string>
+	<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/><key>NSAllowsArbitraryLoadsInWebContent</key><true/></dict>
+	<key>NSLocationUsageDescription</key><string>Fills in your location when you press Use this Mac's location. It stays on this Mac.</string>
 	<key>NSDocumentsFolderUsageDescription</key><string>Forms you make are saved as PDFs in Documents, in a folder named Lets Play Radio forms.</string>
 </dict>
 </plist>
