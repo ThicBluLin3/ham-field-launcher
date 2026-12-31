@@ -1,0 +1,16 @@
+# The same check as .github/workflows/iphone-ipad.yml, for when GitHub has no
+# free Macs. Codemagic runs it when someone starts it there, and it sends
+# nothing to Apple. The build is marked as passed even when a test fails, so
+# that the results are always kept: results/summary.txt says what failed.
+workflows:
+  iphone-ipad:
+    name: iPhone and iPad app
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: latest
+    scripts:
+      - name: Build it and use it on a simulated iPhone and iPad
+        script: iphone-ipad-app/check.sh
+    artifacts:
+      - iphone-ipad-app/results/**
