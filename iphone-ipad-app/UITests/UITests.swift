@@ -24,6 +24,11 @@ final class UITests: XCTestCase {
     private func tab(_ name: String) { app.tabBars.buttons[name].firstMatch.tap() }
     private func type(_ s: String, in field: XCUIElement) {
         XCTAssert(field.waitForExistence(timeout: 20))
+        // A box low on the page can sit under the Send bar, which then takes the tap.
+        for _ in 0..<6 where field.frame.maxY > app.frame.height * 0.7 {
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.6))
+            from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.35)), withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
         field.tap()
         field.typeText(s)
     }
@@ -47,8 +52,12 @@ final class UITests: XCTestCase {
         button("ICS-214").tap()
         XCTAssert(button("Net opened").waitForExistence(timeout: 10), "what was typed was not kept")
         button("See PDF").tap()
-        sleep(5)
+        let share = app.navigationBars.buttons["Share"]
+        let opened = share.waitForExistence(timeout: 15)
         picture("4 pdf")
+        XCTAssert(opened, "the PDF did not open")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssert(share.waitForNonExistence(timeout: 10), "the PDF did not close")
     }
 
     func testSend() {

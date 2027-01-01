@@ -16,6 +16,8 @@ else
 fi
 
 if ./try.sh; then say "PASSED: tests"; else say "FAILED: tests"; fi
-grep -hE "error:|Test Case .*(passed|failed)" results/iPhone.log results/iPad.log 2>/dev/null | sort -u | head -80 >> results/summary.txt
+for d in iPhone iPad; do
+  grep -hE "error:|Test Case .*(passed|failed)" "results/$d.log" 2>/dev/null | sort -u | head -40 | sed "s/^/$d: /" >> results/summary.txt
+done
 cat results/summary.txt
 exit 0

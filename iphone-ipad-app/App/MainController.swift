@@ -1,6 +1,6 @@
 import CoreLocation
 import MessageUI
-import QuickLook
+import PDFKit
 import SafariServices
 import UIKit
 import WebKit
@@ -20,7 +20,6 @@ final class MainController: UIViewController {
     private var web: WKWebView!
     private var mailed: ((String) -> Void)?
     private var exported: ((Bool) -> Void)?
-    private var shown: URL?
 
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
 
@@ -42,6 +41,8 @@ final class MainController: UIViewController {
         bar.items = tabs.enumerated().map { UITabBarItem(title: $1.title, image: UIImage(systemName: $1.symbol), tag: $0) }
         bar.selectedItem = bar.items?.first
         bar.delegate = self
+        bar.overrideUserInterfaceStyle = .dark // the bar is on dark green, in light mode too
+        bar.tintColor = UIColor(red: 1, green: 0xC2 / 255, blue: 0x47 / 255, alpha: 1)
         for v in [web!, bar] { v.translatesAutoresizingMaskIntoConstraints = false; view.addSubview(v) }
         NSLayoutConstraint.activate([
             web.topAnchor.constraint(equalTo: view.topAnchor), web.leadingAnchor.constraint(equalTo: view.leadingAnchor), web.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -77,9 +78,8 @@ final class MainController: UIViewController {
             place.find { reply($0, nil) }
         case "show":
             guard let f = file(body) else { return reply(nil, "file") }
-            shown = f
-            let look = QLPreviewController()
-            look.dataSource = self
+            let look = UINavigationController(rootViewController: Look(f))
+            look.modalPresentationStyle = .fullScreen
             present(look, animated: true)
             reply(true, nil)
         case "export":
@@ -169,7 +169,7 @@ extension MainController: WKNavigationDelegate, WKUIDelegate {
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { open() }
 }
 
-extension MainController: MFMailComposeViewControllerDelegate, UIDocumentPickerDelegate, QLPreviewControllerDataSource {
+extension MainController: MFMailComposeViewControllerDelegate, UIDocumentPickerDelegate {
     func mailComposeController(_ c: MFMailComposeViewController, didFinishWith result: MFMailComposeResult, error: Error?) {
         let said = switch result { case .sent: "sent"; case .saved: "saved"; case .cancelled: "cancelled"; default: "failed" }
         c.dismiss(animated: true)
@@ -179,9 +179,32 @@ extension MainController: MFMailComposeViewControllerDelegate, UIDocumentPickerD
 
     func documentPicker(_ c: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { exported?(true); exported = nil }
     func documentPickerWasCancelled(_ c: UIDocumentPickerViewController) { exported?(false); exported = nil }
+}
 
-    func numberOfPreviewItems(in c: QLPreviewController) -> Int { shown == nil ? 0 : 1 }
-    func previewController(_ c: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem { shown! as NSURL }
+/// Shows one PDF, with Done and a share button.
+private final class Look: UIViewController {
+    private let file: URL
+    init(_ file: URL) { self.file = file; super.init(nibName: nil, bundle: nil) }
+    required init?(coder: NSCoder) { nil }
+
+    override func loadView() {
+        let pdf = PDFView()
+        pdf.autoScales = true
+        pdf.document = PDFDocument(url: file)
+        view = pdf
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        title = file.deletingPathExtension().lastPathComponent
+        navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) })
+        navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .action, primaryAction: UIAction { [weak self] _ in
+            guard let self else { return }
+            let share = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+            share.popoverPresentationController?.barButtonItem = navigationItem.rightBarButtonItem
+            present(share, animated: true)
+        })
+    }
 }
 
 /// Finds where the phone is, once each time it is asked. The codes are the web's:
