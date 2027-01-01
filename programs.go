@@ -41,7 +41,7 @@ var catalogue = []known{
 	{id: "fllog", name: "fllog", desc: "Logbook shared with fldigi", group: "Fldigi suite", shortcut: `^fllog\b`, globs: []string{`fllog*\fllog.exe`}, exe: "fllog.exe", url: "https://sourceforge.net/projects/fldigi/files/fllog/"},
 	{id: "flarq", name: "flarq", desc: "Error-free file transfer", group: "Fldigi suite", shortcut: `^flarq\b`, globs: []string{`fldigi*\flarq.exe`}, exe: "flarq.exe", url: "https://sourceforge.net/projects/fldigi/files/fldigi/"},
 
-	{id: "wrl", name: "World Radio League Desktop", desc: "Logbook, works offline and syncs later", group: "Logging", shortcut: `^(wrl|world radio league)\b`, globs: []string{`WRL*\WRL*.exe`, `World Radio League*\World Radio League*.exe`}, files: regexp.MustCompile(`^(wrl|world[ _-]?radio[ _-]?league)[^/]*\.exe$`), url: "https://app.worldradioleague.com/integration", kits: []string{"POTA", "SOTA"}},
+	{id: "wrl", name: "World Radio League Desktop", desc: "Logbook, works offline and syncs later", group: "Logging", shortcut: `^(wrl ?(desktop)?|world radio league)\b`, globs: []string{`WRL*\WRL*.exe`, `World Radio League*\World Radio League*.exe`}, files: regexp.MustCompile(`^(wrl|world[ _-]?radio[ _-]?league)[^/]*\.exe$`), url: "https://app.worldradioleague.com/integration", kits: []string{"POTA", "SOTA"}},
 	{id: "potacat", name: "POTACAT", desc: "POTA spots that tune your radio. Needs 64-bit Windows", group: "Logging", shortcut: `^potacat\b`, globs: []string{`POTACAT\POTACAT.exe`}, files: regexp.MustCompile(`^potacat(-portable-[\d.]+)?\.exe$`), url: "https://github.com/Waffleslop/POTACAT/releases/latest"},
 	{id: "tqsl", name: "TQSL", desc: "Signs and uploads your log to Logbook of the World", group: "Logging", shortcut: `^(tqsl|trusted ?qsl)\b`, globs: []string{`TrustedQSL\tqsl.exe`}, exe: "tqsl.exe", url: "https://www.arrl.org/tqsl-download"},
 	{id: "gridtracker", name: "GridTracker 2", desc: "Live map of FT8 and JS8 stations", group: "Logging", shortcut: `^gridtracker`, globs: []string{`GridTracker2\GridTracker2.exe`}, exe: "gridtracker2.exe", url: "https://gridtracker.org/"},
@@ -85,7 +85,7 @@ var catalogue = []known{
 	{id: "nettime", name: "NetTime", desc: "Keeps the PC clock right", group: "Radio setup", shortcut: `^nettime`, exe: "nettime.exe", extra: true},
 }
 
-var junk = regexp.MustCompile(`(?i)uninstall|remove|help|manual|readme|release notes|web ?site|license|user.?guide|documentation|cat control`)
+var junk = regexp.MustCompile(`(?i)uninstall|remove|help|manual|readme|release notes|web ?site|license|user.?guide|documentation|cat[ _-]?control`)
 
 type Shortcut struct {
 	Name string `json:"name"`
