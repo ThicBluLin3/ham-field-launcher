@@ -73,5 +73,5 @@
     }
     return { draw, tiles: () => `<button class="item" data-go="parks"><b>Parks</b><span>Near you, or by name</span></button>` };
   }
-  const size = "10 MB";
+  const size = "11 MB";
 })();
