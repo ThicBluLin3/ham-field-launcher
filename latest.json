@@ -1,6 +1,6 @@
 {
- "version": "0.7.0",
+ "version": "0.7.1",
  "file": "HamFieldLauncher.exe.gz",
- "sha256": "1db9f072e95d563873e8dc3119756dfafbed5f80fbf644a747da76731779b6a5",
- "notes": "Adds ICS forms you can fill in, save as a PDF and email: 213, 214, 205, 205A, 211 and 309. Club files were removed, and what you added from one stays in your lists. This is the first version with a security signature."
+ "sha256": "9c1ce48268313ed7719af6f89ce1381040a9aad47716ff12351c2377683351af",
+ "notes": "Installs and updates flrig again. Its Windows installers were renamed on December 25."
 }
