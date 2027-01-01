@@ -11,7 +11,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{margin:0;min-height:100dvh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:17px/1.4 Barlow,system-ui,sans-serif;overflow-wrap:break-word;-webkit-tap-highlight-color:transparent}
 button,input,select,textarea{font:inherit;color:inherit}
 :focus-visible{outline:3px solid var(--warnbg);outline-offset:1px}
-main:focus{outline:0}
+main:focus,h2:focus{outline:0}
 h1,h2,legend{font-family:var(--cond);font-weight:600;line-height:1.15;margin:0}
 h2{font-size:22px;margin:26px 0 10px}
 p{margin:0 0 10px;max-width:62ch}

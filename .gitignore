@@ -1,1 +1,4 @@
 dist/
+iphone-ipad-app/build/
+iphone-ipad-app/results/
+iphone-ipad-app/store/

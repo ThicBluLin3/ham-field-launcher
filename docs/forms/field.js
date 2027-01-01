@@ -2,7 +2,7 @@
 // names come from POTA's own server. The log never leaves the phone by itself.
 import { bandOf, bandNames, latLonToGrid, path } from "./calc.js";
 
-const POTA = "https://api.pota.app/";
+const POTA = globalThis.lprNative ? "/pota/" : "https://api.pota.app/"; // the iPhone app passes it on
 export const modes = ["SSB", "CW", "FT8", "FT4", "FM", "AM", "JS8", "PSK31", "RTTY", "OLIVIA", "C4FM", "DMR", "DSTAR"];
 const report = m => /^(FT8|FT4|JS8)$/.test(m) ? "-10" : /^(CW|RTTY|PSK31|OLIVIA)$/.test(m) ? "599" : "59";
 
@@ -210,7 +210,7 @@ export function fieldPages(app) {
     ${ref ? `<p>For POTA, save the file on this phone. Then sign in to POTA and add it on the ${link("https://pota.app/#/user/logs", "My Log Uploads page")}.</p>` : `<p>Did you work stations in parks? You don't need to send POTA this file. Their logs give you the credit.</p>`}
     <div class="way"><button class="btn main wide" id="get">Save the file</button></div>${can ? `<div class="way"><button class="btn wide" id="share">Send it to another app</button></div>` : ""}<button class="btn wide" data-close>Close</button>`);
     const done = () => { keep({ saved: { ...L.saved, [k]: Date.now() } }); dlg.close(); again(); };
-    on("#get", "click", () => { share.save(file); done(); }, dlg);
+    on("#get", "click", async () => { if (await share.save(file) !== false) done(); }, dlg);
     on("#share", "click", async () => { try { await share.send(file); done(); } catch (x) { if (x.name !== "AbortError") toast("The phone could not share the file. Use Save the file."); } }, dlg);
   }
 
@@ -219,5 +219,5 @@ export function fieldPages(app) {
     else if (at.startsWith("logs/")) { let k = ""; try { k = decodeURIComponent(at.slice(5)); } catch { } if (inKey(k).length) oldLog(k); else log(); }
     else return false; return true;
   }
-  return { load, draw, locate, place: () => L.at, start: call => { if (keep({ draft: { ...L.draft, call } })) go("log"); }, tiles: () => `<button class="item" data-go="spots"><b>POTA spots</b><span>Who's on the air</span></button><button class="item" data-go="log"><b>Contacts</b><span>${L.entries.length ? `${L.entries.length} logged` : "Log for POTA or home"}</span></button>` };
+  return { load, draw, locate, away, activate: (park, parkName) => { if (keep({ park, parkName })) go("log"); }, place: () => L.at, start: call => { if (keep({ draft: { ...L.draft, call } })) go("log"); }, tiles: () => `<button class="item" data-go="spots"><b>POTA spots</b><span>Who's on the air</span></button><button class="item" data-go="log"><b>Contacts</b><span>${L.entries.length ? `${L.entries.length} logged` : "Log for POTA or home"}</span></button>` };
 }

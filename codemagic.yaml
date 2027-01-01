@@ -1,0 +1,85 @@
+# The same check as .github/workflows/iphone-ipad.yml, for when GitHub has no
+# free Macs. Codemagic runs it when someone starts it there, and it sends
+# nothing to Apple. The build is marked as passed even when a test fails, so
+# that the results are always kept: results/summary.txt says what failed.
+workflows:
+  iphone-ipad:
+    name: iPhone and iPad app
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: latest
+    scripts:
+      - name: Build it and use it on a simulated iPhone and iPad
+        script: iphone-ipad-app/check.sh
+    artifacts:
+      - iphone-ipad-app/results/**
+
+  # Sends a test copy to TestFlight, for the people on the App Store Connect
+  # team only. Nothing it sends can be released in the App Store. It uses an App
+  # Store Connect key saved in Codemagic under the name letsplayradio, with the
+  # certificate and profile kept there too.
+  iphone-ipad-testflight:
+    name: Send a test copy to TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      app_store_connect: letsplayradio
+    environment:
+      xcode: latest
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.letsplayradio.app
+    scripts:
+      - name: Set up signing
+        script: |
+          xcode-project use-profiles --project iphone-ipad-app/LetsPlayRadio.xcodeproj --custom-export-options='{"testFlightInternalTestingOnly": true}'
+      - name: Build the signed app
+        script: |
+          xcode-project build-ipa --project iphone-ipad-app/LetsPlayRadio.xcodeproj --scheme LetsPlayRadio --archive-xcargs "CURRENT_PROJECT_VERSION=$PROJECT_BUILD_NUMBER COMPILER_INDEX_STORE_ENABLE=NO"
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+
+  # Sends the copy that can be picked for the App Store. It only uploads it.
+  # Nothing is submitted or released until a person does that in App Store Connect.
+  iphone-ipad-store:
+    name: Send the store copy to App Store Connect
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      app_store_connect: letsplayradio
+    environment:
+      xcode: latest
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.letsplayradio.app
+    scripts:
+      - name: Set up signing
+        script: |
+          xcode-project use-profiles --project iphone-ipad-app/LetsPlayRadio.xcodeproj
+      - name: Build the signed app
+        script: |
+          xcode-project build-ipa --project iphone-ipad-app/LetsPlayRadio.xcodeproj --scheme LetsPlayRadio --archive-xcargs "CURRENT_PROJECT_VERSION=$PROJECT_BUILD_NUMBER COMPILER_INDEX_STORE_ENABLE=NO"
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+
+  # Takes the pictures for the store page, with made-up entries.
+  iphone-ipad-pictures:
+    name: Take the store pictures
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: latest
+    scripts:
+      - name: Take the pictures
+        script: iphone-ipad-app/pictures.sh
+    artifacts:
+      - iphone-ipad-app/store/**

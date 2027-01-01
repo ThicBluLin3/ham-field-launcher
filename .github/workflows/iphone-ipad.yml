@@ -1,0 +1,39 @@
+# Builds the iPhone and iPad app on a Mac, uses it on a simulated iPhone and
+# iPad, and keeps pictures of each step with the run. It sends nothing to Apple.
+name: iPhone and iPad app
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["iphone-ipad-app/**", "docs/forms/**", .github/workflows/iphone-ipad.yml]
+permissions:
+  contents: read
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  try:
+    strategy:
+      fail-fast: false
+      matrix:
+        include: # Apple takes apps from both of these Xcode versions
+          - { os: xcode-27, kind: iPhone }
+          - { os: macos-26, kind: iPad }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: iphone-ipad-app
+    steps:
+      - uses: actions/checkout@v4
+      - run: xcodebuild -version && xcrun simctl list devices available
+      - name: Size of the list of parks, which the app tells people
+        run: curl -sS -o /dev/null -w "%{size_download} bytes, %{http_code}\n" --compressed https://pota.app/all_parks_ext.csv
+      - name: Check the release build
+        run: xcodebuild build -quiet -project LetsPlayRadio.xcodeproj -scheme LetsPlayRadio -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+      - name: Use it on a simulated device
+        run: ./try.sh ${{ matrix.kind }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.kind }}
+          path: iphone-ipad-app/results/
