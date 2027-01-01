@@ -28,7 +28,7 @@ Download [HamFieldLauncher.zip](https://github.com/ThicBluLin3/ham-field-launche
 
 The program is signed since version 0.7.0. The publisher is "Open Source Developer Adam Watson". Windows may still ask before running it, because it is new. If Windows shows another publisher, or names a virus or a Trojan, do not run it, and please [open an issue](https://github.com/ThicBluLin3/ham-field-launcher/issues).
 
-Windows Defender blocked version 0.6.0 as `Trojan:Script/Wacatac.B!ml` on 2026-12-26. Microsoft reviewed that file, found it was not malware, and removed the detection. Version 0.7.0 was sent to Microsoft on 2026-12-27, and their answer is still open. Version 0.7.1 only fixes installing and updating flrig.
+Windows Defender blocked version 0.6.0 as `Trojan:Script/Wacatac.B!ml` on 2026-12-26. Microsoft reviewed that file, found it was not malware, and removed the detection. Version 0.7.0 was sent to Microsoft on 2026-12-27, and their answer is still open. Version 0.7.1 only fixes installing and updating flrig, and finding World Radio League Desktop.
 
 ## Build it
 

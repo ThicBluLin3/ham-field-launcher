@@ -1,6 +1,6 @@
 {
  "version": "0.7.1",
  "file": "HamFieldLauncher.exe.gz",
- "sha256": "9c1ce48268313ed7719af6f89ce1381040a9aad47716ff12351c2377683351af",
- "notes": "Installs and updates flrig again. Its Windows installers were renamed on December 25."
+ "sha256": "3da2189be5d9493f4fbf8462887c989ec9627e8eff155736e1324e7e2045decc",
+ "notes": "Installs and updates flrig again, and opens World Radio League Desktop instead of WRL CAT Control."
 }
