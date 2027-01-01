@@ -14,3 +14,32 @@ workflows:
         script: iphone-ipad-app/check.sh
     artifacts:
       - iphone-ipad-app/results/**
+
+  # Sends a test copy to TestFlight, for the people on the App Store Connect
+  # team only. Nothing it sends can be released in the App Store. It uses an App
+  # Store Connect key saved in Codemagic under the name letsplayradio, with the
+  # certificate and profile kept there too.
+  iphone-ipad-testflight:
+    name: Send a test copy to TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      app_store_connect: letsplayradio
+    environment:
+      xcode: latest
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.letsplayradio.app
+    scripts:
+      - name: Set up signing
+        script: |
+          xcode-project use-profiles --project iphone-ipad-app/LetsPlayRadio.xcodeproj --custom-export-options='{"testFlightInternalTestingOnly": true}'
+      - name: Build the signed app
+        script: |
+          xcode-project build-ipa --project iphone-ipad-app/LetsPlayRadio.xcodeproj --scheme LetsPlayRadio --archive-xcargs "CURRENT_PROJECT_VERSION=$PROJECT_BUILD_NUMBER COMPILER_INDEX_STORE_ENABLE=NO"
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
