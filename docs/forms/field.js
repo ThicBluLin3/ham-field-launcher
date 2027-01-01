@@ -2,7 +2,10 @@
 // names come from POTA's own server. The log never leaves the phone by itself.
 import { bandOf, bandNames, latLonToGrid, path } from "./calc.js";
 
-const POTA = globalThis.lprNative ? "/pota/" : "https://api.pota.app/"; // the iPhone app passes it on
+const POTA = "https://api.pota.app/";
+// The App Store app leaves out spots and park names. POTA said on January 1, 2027
+// that its server is not for other programs yet, and a public one is planned.
+const online = !globalThis.lprNative;
 export const modes = ["SSB", "CW", "FT8", "FT4", "FM", "AM", "JS8", "PSK31", "RTTY", "OLIVIA", "C4FM", "DMR", "DSTAR"];
 const report = m => /^(FT8|FT4|JS8)$/.test(m) ? "-10" : /^(CW|RTTY|PSK31|OLIVIA)$/.test(m) ? "599" : "59";
 
@@ -175,7 +178,7 @@ export function fieldPages(app) {
   // place sets the callsign, the park and the grid square.
   function place() {
     sheet(`<h2 tabindex="-1" autofocus>Your station</h2><form><label>Your callsign<input name="call" value="${esc(details().call)}" maxlength="15" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="off"></label>
-    <label>Your park, if you're activating one<input name="park" value="${esc(L.park)}" placeholder="US-0005, or part of its name" maxlength="60" autocorrect="off" spellcheck="false" autocomplete="off"></label><div id="found" role="status"></div><button type="button" class="btn wide" id="find">Find a park by name</button>
+    <label>Your park, if you're activating one<input name="park" value="${esc(L.park)}" placeholder="${online ? "US-0005, or part of its name" : "US-0005"}" maxlength="60" autocorrect="off" spellcheck="false" autocomplete="off"></label><div id="found" role="status"></div>${online ? `<button type="button" class="btn wide" id="find">Find a park by name</button>` : ""}
     <p class="gap">${L.at ? `Grid square ${esc(L.at.grid)}` : "No grid square yet"}. <button type="button" class="btn" id="grid">Use where I am</button></p><p class="small dim">Contacts you already logged keep the park they were made from. If you're not at a park, leave it empty.</p>
     <div class="row">${cancel}<button class="btn main">Save</button></div></form>`);
     const form = $("form", dlg), found = $("#found", dlg); let name = "", named = "";
@@ -190,9 +193,9 @@ export function fieldPages(app) {
     form.addEventListener("submit", e => {
       e.preventDefault(); const call = callsign(form.call.value), park = parkRef(form.park.value);
       if (!call) return toast("Enter your callsign.");
-      if (park === null) return toast("Enter the park's number, like US-0005, or tap Find a park by name.");
+      if (park === null) return toast("Enter the park's number, like US-0005" + (online ? ", or tap Find a park by name." : "."));
       if (!details({ call }) || !keep({ park, parkName: park === named ? name : park === L.park ? L.parkName : "" })) return;
-      dlg.close(); if (here() === "log") log(); if (park && !L.parkName) learn(park);
+      dlg.close(); if (here() === "log") log(); if (online && park && !L.parkName) learn(park);
     });
   }
   // learn looks up a typed park, and warns if POTA doesn't have it.
@@ -215,9 +218,9 @@ export function fieldPages(app) {
   }
 
   function draw(at) {
-    if (at === "spots") spots(); else if (at === "log") log();
+    if (online && at === "spots") spots(); else if (at === "log") log();
     else if (at.startsWith("logs/")) { let k = ""; try { k = decodeURIComponent(at.slice(5)); } catch { } if (inKey(k).length) oldLog(k); else log(); }
     else return false; return true;
   }
-  return { load, draw, locate, away, activate: (park, parkName) => { if (keep({ park, parkName })) go("log"); }, place: () => L.at, start: call => { if (keep({ draft: { ...L.draft, call } })) go("log"); }, tiles: () => `<button class="item" data-go="spots"><b>POTA spots</b><span>Who's on the air</span></button><button class="item" data-go="log"><b>Contacts</b><span>${L.entries.length ? `${L.entries.length} logged` : "Log for POTA or home"}</span></button>` };
+  return { load, draw, locate, place: () => L.at, start: call => { if (keep({ draft: { ...L.draft, call } })) go("log"); }, tiles: () => `${online ? `<button class="item" data-go="spots"><b>POTA spots</b><span>Who's on the air</span></button>` : ""}<button class="item" data-go="log"><b>Contacts</b><span>${L.entries.length ? `${L.entries.length} logged` : "Log for POTA or home"}</span></button>` };
 }

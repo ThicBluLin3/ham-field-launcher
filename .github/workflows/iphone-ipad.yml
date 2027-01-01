@@ -26,8 +26,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: xcodebuild -version && xcrun simctl list devices available
-      - name: Size of the list of parks, which the app tells people
-        run: curl -sS -o /dev/null -w "%{size_download} bytes, %{http_code}\n" --compressed https://pota.app/all_parks_ext.csv
       - name: Check the release build
         run: xcodebuild build -quiet -project LetsPlayRadio.xcodeproj -scheme LetsPlayRadio -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO
       - name: Use it on a simulated device
