@@ -15,7 +15,7 @@ for system, devices in json.load(sys.stdin)["devices"].items():
         found += [(int(m[1]), int(m[2]), d["name"], d["udid"]) for d in devices if re.fullmatch(sys.argv[1], d["name"])]
 print(max(found)[-1])' "$kind") || { echo "No simulator for $kind"; bad=1; continue; }
   name=${kind%% *}
-  xcrun simctl bootstatus "$id" -b
+  xcrun simctl bootstatus "$id" -b | tail -1
   xcrun simctl status_bar "$id" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4
   xcodebuild test -project LetsPlayRadio.xcodeproj -scheme LetsPlayRadio -destination "id=$id" -derivedDataPath build -resultBundlePath "build/store-$name.xcresult" -parallel-testing-enabled NO -only-testing:UITests/StorePictures CODE_SIGNING_ALLOWED=NO > "store/$name.log" 2>&1 || bad=1
   grep -E "error:|Test Case" "store/$name.log"
@@ -30,5 +30,6 @@ for t in json.load(open(f"{d}/manifest.json")):
             os.rename(f"{d}/{a['exportedFileName']}", f"{d}/{a['suggestedHumanReadableName'].split('_')[0]}.png")
 P
   sips -g pixelWidth -g pixelHeight -g hasAlpha store/"$name"/*.png
+  xcrun simctl shutdown "$id" || true
 done
 exit $bad
