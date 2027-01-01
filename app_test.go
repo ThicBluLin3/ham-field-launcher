@@ -172,14 +172,14 @@ func TestFindPrograms(t *testing.T) {
 	}
 	for _, c := range []struct{ got, want string }{
 		{get("flrig"), "flrig-2.0.08/flrig.exe"}, {get("winlink"), "RMS Express/RMS Express.exe"}, {get("fldigi"), ""},
-		{get("fldigi", "Fldigi-4.2.09", "Fldigi-4.2.10", "flarq"), "Fldigi-4.2.10.lnk"}, {get("wrl", "World Radio League"), "World Radio League.lnk"},
+		{get("fldigi", "Fldigi-4.2.09", "Fldigi-4.2.10", "flarq"), "Fldigi-4.2.10.lnk"}, {get("wrl", "World Radio League"), "World Radio League.lnk"}, {get("wrl", "WRLDesktop"), "WRLDesktop.lnk"},
 		{get("varahf", "VARA", "VARA FM"), "VARA.lnk"}, {get("varafm", "VARA", "VARA FM"), "VARA FM.lnk"}, {get("wsjtx", "wsjtx"), "wsjtx.lnk"},
 	} {
 		if !strings.HasSuffix(filepath.ToSlash(c.got), c.want) || c.want == "" && c.got != "" {
 			t.Errorf("got %q, want %q", c.got, c.want)
 		}
 	}
-	if !junk.MatchString("Uninstall flrig") || !junk.MatchString("WRL CAT Control") {
+	if !junk.MatchString("Uninstall flrig") || !junk.MatchString("WRL CAT Control") || !junk.MatchString("wrl-cat-control.exe") {
 		t.Error("junk shortcuts are not skipped")
 	}
 }
@@ -250,7 +250,7 @@ func TestSpaceFormat(t *testing.T) {
 
 func TestSearchFiles(t *testing.T) {
 	root := t.TempDir()
-	for _, f := range []string{"Radio/tools/flmsg.exe", "Radio/tools/flmsg-setup.exe", "Apps/WRL Desktop/WRL-Desktop.exe", "Windows/fldigi.exe", "a/b/c/d/e/flamp.exe", "Radio/flrig-1.0/flrig.exe", "Radio/flrig-2.0/flrig.exe", "Radio/other.exe"} {
+	for _, f := range []string{"Radio/tools/flmsg.exe", "Radio/tools/flmsg-setup.exe", "Apps/WRL Desktop/WRL-Desktop.exe", "Apps/wrl_cat_control/wrl-cat-control.exe", "Windows/fldigi.exe", "a/b/c/d/e/flamp.exe", "Radio/flrig-1.0/flrig.exe", "Radio/flrig-2.0/flrig.exe", "Radio/other.exe"} {
 		p := filepath.Join(root, filepath.FromSlash(f))
 		os.MkdirAll(filepath.Dir(p), 0o755)
 		os.WriteFile(p, nil, 0o644)
@@ -332,6 +332,27 @@ const feedXML = `<rss xmlns:media="http://search.yahoo.com/mrss/"><channel>` +
 	`<item><title><![CDATA[/flrig/flrig-2.1.0-rc1_setup.exe]]></title><link>BASE/bad</link></item>` +
 	`<item><title><![CDATA[/flrig/flrig-2.0.9_setup.exe]]></title><link>BASE/old</link></item>` +
 	`<item><title><![CDATA[/flrig/flrig-2.0.13_setup.exe]]></title><link>BASE/file</link><media:content filesize="5"><media:hash algo="md5">HASH</media:hash></media:content></item></channel></rss>`
+
+// The names are the ones on SourceForge on 2026-12-29. flrig 2.1.00 was the
+// first of the fldigi programs with separate 32-bit and 64-bit installers.
+func TestSourceForgeNames(t *testing.T) {
+	for _, c := range []struct{ version, file, names string }{
+		{"2.1.00", "/flrig/flrig-2.1.00_setup_32.exe", "/flrig/flrig-2.1.00_setup_64.exe /flrig/flrig-2.1.00_setup_32.exe /flrig/flrig-2.1.00.tar.gz /flrig/flrig-2.1.00.dmg"},
+		{"2.1.00", "/flrig/flrig-2.1.00_setup_32.exe", "/flrig/flrig-2.0.13_setup.exe /flrig/flrig-2.1.00_setup_32.exe /flrig/flrig-2.1.00_setup_64.exe"},
+		{"2.1.00", "", "/flrig/flrig-2.0.13_setup.exe /flrig/flrig-2.1.00_setup_64.exe"},
+		{"4.2.13", "/fldigi/fldigi-4.2.13_setup.exe", "/fldigi/fldigi-4.2.13_setup.exe /fldigi/fldigi-4.2.13.tar.gz"},
+		{"3.0.1", "", "/wsjtx-3.0.1/wsjtx-3.0.1-win64.exe /wsjtx-3.0.0/wsjtx-3.0.0-win32.exe /wsjtx-3.1.0-rc1/wsjtx-3.1.0-rc1-win32.exe"},
+	} {
+		x := `<rss xmlns:media="http://search.yahoo.com/mrss/"><channel>`
+		for _, n := range strings.Fields(c.names) {
+			x += "<item><title>" + n + "</title><link>" + n + `</link><media:content filesize="5"><media:hash algo="md5">` + n + `</media:hash></media:content></item>`
+		}
+		r, err := parseSourceForge([]byte(x + "</channel></rss>"))
+		if err != nil || r.version != c.version || r.file != c.file || r.md5 != c.file {
+			t.Errorf("%s: %+v %v", c.names, r, err)
+		}
+	}
+}
 
 func TestUpdateCheckAndDownload(t *testing.T) {
 	hash, body := "5d41402abc4b2a76b9719d911017c592", "hello"

@@ -1,6 +1,6 @@
 {
- "version": "0.7.0",
+ "version": "0.7.1",
  "file": "HamFieldLauncher.exe.gz",
- "sha256": "1db9f072e95d563873e8dc3119756dfafbed5f80fbf644a747da76731779b6a5",
- "notes": "Adds ICS forms you can fill in, save as a PDF and email: 213, 214, 205, 205A, 211 and 309. Club files were removed, and what you added from one stays in your lists. This is the first version with a security signature."
+ "sha256": "3da2189be5d9493f4fbf8462887c989ec9627e8eff155736e1324e7e2045decc",
+ "notes": "Installs and updates flrig again, and opens World Radio League Desktop instead of WRL CAT Control."
 }
