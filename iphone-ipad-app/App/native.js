@@ -28,7 +28,7 @@
     share: async file => { if (!await ask("share", { file: await pack(file) })) throw new DOMException("Not shared", "AbortError"); },
     mail: async m => ask("mail", { ...m, file: m.file && await pack(m.file) }),
     pages: parks,
-    about: `<p class="small dim">Let's Play Radio is free and open source. <a href="https://github.com/ThicBluLin3/ham-field-launcher" target="_blank" rel="noopener noreferrer">Source code and license</a>. <a href="https://letsplayradio.com/privacy.html" target="_blank" rel="noopener noreferrer">Privacy policy</a>.</p>`,
+    about: `<p class="small dim">Let's Play Radio is free and open source. <a href="https://github.com/ThicBluLin3/ham-field-launcher" target="_blank" rel="noopener noreferrer">Source code and license</a>. <a href="https://letsplayradio.com/privacy.html" target="_blank" rel="noopener noreferrer">Privacy policy</a>. It is an independent project, which POTA and the FCC don't run or endorse.</p>`,
   };
 
   // ---- parks: the whole list, kept in the app -----------------------------------

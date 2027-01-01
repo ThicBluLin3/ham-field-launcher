@@ -43,3 +43,43 @@ workflows:
     publishing:
       app_store_connect:
         auth: integration
+
+  # Sends the copy that can be picked for the App Store. It only uploads it.
+  # Nothing is submitted or released until a person does that in App Store Connect.
+  iphone-ipad-store:
+    name: Send the store copy to App Store Connect
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      app_store_connect: letsplayradio
+    environment:
+      xcode: latest
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.letsplayradio.app
+    scripts:
+      - name: Set up signing
+        script: |
+          xcode-project use-profiles --project iphone-ipad-app/LetsPlayRadio.xcodeproj
+      - name: Build the signed app
+        script: |
+          xcode-project build-ipa --project iphone-ipad-app/LetsPlayRadio.xcodeproj --scheme LetsPlayRadio --archive-xcargs "CURRENT_PROJECT_VERSION=$PROJECT_BUILD_NUMBER COMPILER_INDEX_STORE_ENABLE=NO"
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+
+  # Takes the pictures for the store page, with made-up entries.
+  iphone-ipad-pictures:
+    name: Take the store pictures
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: latest
+    scripts:
+      - name: Take the pictures
+        script: iphone-ipad-app/pictures.sh
+    artifacts:
+      - iphone-ipad-app/store/**

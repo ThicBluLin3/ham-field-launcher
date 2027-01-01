@@ -27,6 +27,9 @@ final class Pages: NSObject, WKURLSchemeHandler {
 
     /// Asks POTA's server for the page. Only its own address is ever used.
     private func spots(_ url: URL, _ task: WKURLSchemeTask) {
+        #if DEBUG
+        if let made = ProcessInfo.processInfo.environment["LPR_SPOTS"] { return answer(task, url, 200, "application/json", Data(made.utf8)) } // for the store pictures
+        #endif
         var to = URLComponents(url: url, resolvingAgainstBaseURL: false)!
         to.scheme = "https"
         to.host = "api.pota.app"
