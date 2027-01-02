@@ -47,7 +47,7 @@ const back = () => { if (deep) history.back(); else go("", true); };
 addEventListener("hashchange", () => { if (dlg.open) dlg.close(); draw(); });
 function draw() {
   const at = here(), f = at.startsWith("form/") && find(at.slice(5));
-  if (f) editor(f); else if (at === "details") aboutYou(); else if (!radio.draw(at) && !ground.draw(at) && !tools.draw(at) && !calls.draw(at) && !more?.draw(at)) home();
+  if (f) editor(f); else if (at === "details") aboutYou(); else if (!radio.draw(at) && !ground.draw(at) && !tools.draw(at) && !calls.draw(at)) home();
   native?.at(at);
   scrollTo(0, 0); page.focus({ preventScroll: true });
 }
@@ -78,7 +78,7 @@ function home() {
   page.innerHTML = `${un.length ? `<section class="alert"><b>${some(un.length, "form")} waiting to be sent.</b> ${navigator.onLine ? "Your phone looks to be online." : "Your phone is offline. Winlink and fldigi still work by radio."}<div class="row">${un.map(f => `<button class="btn" data-send="${esc(f.id)}">Send ${formNo(f.kind)}</button>`).join("")}</div></section>` : ""}
   <div id="install"></div>
   <ul class="items"><li><button class="item" id="details"><b>${known ? esc([details.inc, details.call || details.name].filter(Boolean).join(", ")) : "Your details and this activation"}</b><span>${known ? "Every new form starts with these details. Change them here." : "Fill this in once, and every new form starts with it."}</span></button></li></ul>
-  <div class="tiles">${ground.tiles()}${radio.tiles()}${calls.tiles()}${tools.tiles()}${more ? more.tiles() : ""}</div>
+  <div class="tiles">${ground.tiles()}${radio.tiles()}${calls.tiles()}${tools.tiles()}</div>
   ${list.length ? `<h2>Your forms</h2><ul class="items">${list.map(f => `<li><button class="item" data-f="${esc(f.id)}"><b>${esc(heading(f))}</b><span>${esc([f.data.inc, kinds[f.kind].about(f.data)].filter(Boolean).join(", "))}</span>${stateOf(f)}</button></li>`).join("")}</ul>` : ""}
   <h2>Start a form</h2><ul class="items">${order.map(k => `<li><button class="item" data-new="${k}"><b>${formNo(k)} ${esc(kinds[k].name.toLowerCase())}</b><span>${esc(use(k))}</span></button></li>`).join("")}</ul>
   <p class="small dim" id="ready"></p>
@@ -277,7 +277,6 @@ const ground = fieldPages({
 });
 const tools = toolPages({ $, esc, on, page, go, top, read, put, here, place: ground.place, locate: ground.locate });
 const calls = callPages({ $, esc, on, page, toast, top, read, put, here, logIt: ground.start });
-const more = native?.pages({ $, esc, on, page, dlg, sheet, toast, go, top, here, some, place: ground.place, locate: ground.locate, away: ground.away, activate: ground.activate });
 if (native) {
   native.failed = () => toast("Not saved. The phone may be full.");
   native.open = to => { if (dlg.open) dlg.close(); deep = false; go(to, true); }; // a tab at the bottom was tapped

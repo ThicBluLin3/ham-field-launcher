@@ -4,15 +4,16 @@ The app shows the phone pages in [docs/forms](../docs/forms), which come with it
 
 - Email with the PDF attached and the address filled in, through Apple's Mail
 - Everything typed is kept in the app's own files, not in Safari's storage
-- POTA's whole list of parks, searched by name or by distance with no signal
 - Tabs, PDF preview, and saving to Files
+
+It leaves out the web page's POTA spots and park names, because POTA's server isn't for other programs yet. People type a park's number for their log.
 
 It needs iOS or iPadOS 17. It is not in the App Store yet.
 
 ## How it fits together
 
 - `App/native.js` runs before the pages and gives them `window.lprNative`. The pages work the same without it, on the web.
-- `App/MainController.swift` does what `native.js` asks. `App/Pages.swift` hands the pages to the web view, `App/Saved.swift` keeps what is typed, and `App/Parks.swift` has the parks.
+- `App/MainController.swift` does what `native.js` asks. `App/Pages.swift` hands the pages to the web view, `App/Saved.swift` keeps what is typed.
 - `copy-pages.sh` copies the pages from `docs` at each build, so there is one copy to change.
 
 ## Build and try it

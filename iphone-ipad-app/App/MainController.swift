@@ -10,10 +10,10 @@ final class MainController: UIViewController {
     private struct Tab { let at, title, symbol: String }
     private let tabs = [
         Tab(at: "", title: "Home", symbol: "house"),
-        Tab(at: "spots", title: "Spots", symbol: "antenna.radiowaves.left.and.right"),
-        Tab(at: "parks", title: "Parks", symbol: "tree"),
         Tab(at: "log", title: "Contacts", symbol: "list.bullet.rectangle"),
         Tab(at: "calls", title: "Callsigns", symbol: "person.text.rectangle"),
+        Tab(at: "lists", title: "Checklists", symbol: "checklist"),
+        Tab(at: "calc", title: "Calculators", symbol: "function"),
     ]
     private let bar = UITabBar()
     private let place = Place()
@@ -71,7 +71,7 @@ final class MainController: UIViewController {
             guard let key = body["key"] as? String, Saved.isOurs(key) else { return reply(nil, "key") }
             do { try Saved.put(key, body["value"] as? String); reply(true, nil) } catch { reply(nil, "full") }
         case "at":
-            let at = body["at"] as? String ?? "", root = at.hasPrefix("logs/") ? "log" : at
+            let at = body["at"] as? String ?? "", root = ["logs/": "log", "list/": "lists", "calc/": "calc"].first { at.hasPrefix($0.key) }?.value ?? at
             bar.selectedItem = bar.items?[tabs.firstIndex { $0.at == root } ?? 0]
             reply(true, nil)
         case "locate":
@@ -106,13 +106,6 @@ final class MainController: UIViewController {
             if let f = body["file"] as? [String: Any], let d = Self.data(f) { mail.addAttachmentData(d, mimeType: f["type"] as? String ?? "application/pdf", fileName: Self.name(f)) }
             mailed = { reply($0, nil) }
             present(mail, animated: true)
-        case "parks":
-            Task { reply(orNull(await Parks.shared.info()), nil) }
-        case "parks.load":
-            Task { do { reply(orNull(try await Parks.shared.load()), nil) } catch { reply(nil, "download") } }
-        case "parks.find":
-            let q = body["q"] as? String ?? "", lat = body["lat"] as? Double, lon = body["lon"] as? Double
-            Task { reply(await Parks.shared.find(q, lat: lat, lon: lon), nil) }
         default:
             reply(nil, "unknown")
         }

@@ -71,29 +71,31 @@ final class UITests: XCTestCase {
         picture("6 mail or share")
     }
 
-    func testSpots() {
-        start()
-        tab("Spots")
-        XCTAssert(text(", updated").waitForExistence(timeout: 40), "no spots came")
-        picture("7 spots")
-    }
-
-    func testParks() {
+    func testContacts() {
         XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 35.9606, longitude: -83.9207))
         start()
-        tab("Parks")
-        button("Download the list").tap()
-        XCTAssert(text(", saved").waitForExistence(timeout: 90), "the list did not come")
-        button("Parks near me").tap()
+        XCTAssertFalse(button("POTA spots").exists, "spots should not be in the app")
+        tab("Contacts")
+        button("Set your callsign").tap()
+        XCTAssertFalse(button("Find a park").exists, "park names should not be in the app")
+        button("Use where I am").tap()
         allowLocation()
-        XCTAssert(button("US-TN").waitForExistence(timeout: 40), "no parks near Knoxville")
-        picture("8 parks")
-        button("US-TN").tap()
-        XCTAssert(button("Log from this park").waitForExistence(timeout: 10))
-        picture("9 park")
-        button("Log from this park").tap()
+        XCTAssert(text("Grid square EM").waitForExistence(timeout: 40), "the grid square did not come")
+        picture("7 station")
+        type("W4XLP", in: web.textFields["Your callsign"])
+        type("US-2962\n", in: web.textFields["Your park, if you're activating one"])
         XCTAssert(text("more for a POTA activation").waitForExistence(timeout: 10))
-        picture("10 contacts")
+        picture("8 contacts")
+    }
+
+    func testTabs() {
+        start()
+        tab("Checklists")
+        XCTAssert(button("POTA").waitForExistence(timeout: 10), "the checklists did not open")
+        picture("9 checklists")
+        tab("Calculators")
+        XCTAssert(text("They work with no signal").waitForExistence(timeout: 10), "the calculators did not open")
+        picture("10 calculators")
     }
 
     func testCallsignsAreKept() {
