@@ -143,7 +143,11 @@ func aptPackages() ([]aptPackage, error) {
 		return nil, nil
 	}
 	out, err := tool(30*time.Second, "apt-cache", args...)
-	return parsePolicy(out), err
+	all := parsePolicy(out)
+	if _, err := os.Stat(libDir + "flrig.deb"); err == nil {
+		all = offerFixedFlrig(all)
+	}
+	return all, err
 }
 
 // latestPackage is the version the system would install.
@@ -234,6 +238,9 @@ func start(cmd []string, dir string, env ...string) error {
 	select {
 	case err := <-done:
 		if err != nil {
+			if v, _ := tool(5*time.Second, "dpkg-query", "-W", "-f", "${Version}", "flrig"); filepath.Base(cmd[0]) == "flrig" && v == brokenFlrig {
+				return errors.New("this system's own flrig has a fault and crashes. Open the Updates page, choose Check now, and update flrig")
+			}
 			return fmt.Errorf("it closed right away (%v)", err)
 		}
 	case <-time.After(700 * time.Millisecond):
@@ -315,7 +322,11 @@ func startPat(path string) error {
 	}
 	for range 20 {
 		if up() {
-			return start([]string{"xdg-open", patPage}, "")
+			if err := start([]string{"xdg-open", patPage}, ""); err != nil {
+				log.Printf("Pat's page: %v", err)
+				return errors.New("it is running, but no web browser opened. Go to " + patPage + " in your browser")
+			}
+			return nil
 		}
 		time.Sleep(250 * time.Millisecond)
 	}

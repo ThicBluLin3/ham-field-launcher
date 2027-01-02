@@ -17,6 +17,12 @@ icons=$root/usr/share/icons/hicolor
 mkdir -p "$root/DEBIAN" "$root/usr/bin" "$lib" "$root/usr/share/applications" "$root/usr/share/polkit-1/actions" "$root/usr/share/doc/lets-play-radio" "$icons/scalable/apps"
 GOOS=linux GOARCH=$arch CGO_ENABLED=0 go build -tags app -trimpath -buildvcs=false -ldflags "-s -w -X main.version=$v" -o "$root/usr/bin/lets-play-radio" .
 install -m 755 linux/admin "$lib/admin"
+# The repaired flrig for Ubuntu 26.04 and Mint 27, when linux/flrig.sh made it.
+if [ -f "dist/flrig_2.0.05-1build1+lpr1_$arch.deb" ]; then
+  install -m 644 "dist/flrig_2.0.05-1build1+lpr1_$arch.deb" "$lib/flrig.deb"
+else
+  echo "without the repaired flrig for $arch"
+fi
 install -m 644 linux/window.py "$lib/window.py"
 install -m 644 linux/com.letsplayradio.policy "$root/usr/share/polkit-1/actions/"
 install -m 644 linux/lets-play-radio.desktop "$root/usr/share/applications/"

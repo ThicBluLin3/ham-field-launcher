@@ -292,6 +292,23 @@ func parsePolicy(s string) []aptPackage {
 	return out
 }
 
+// The flrig of Ubuntu 26.04 and Linux Mint 27 crashes at the start. The
+// launcher's package brings a repaired build of it, made by linux/flrig.sh,
+// and linux/admin installs that one for as long as Ubuntu offers the broken one.
+const (
+	brokenFlrig = "2.0.05-1build1"
+	fixedFlrig  = "2.0.05-1build1+lpr1"
+)
+
+func offerFixedFlrig(all []aptPackage) []aptPackage {
+	for i := range all {
+		if p := &all[i]; p.name == "flrig" && p.candidate == brokenFlrig {
+			p.candidate = fixedFlrig
+		}
+	}
+	return all
+}
+
 // aptUpgrades lists the ham programs for which the system has a newer package.
 func aptUpgrades(all []aptPackage) []wingetRow {
 	var out []wingetRow

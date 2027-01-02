@@ -37,6 +37,14 @@ id -nG ham | grep -qw dialout; ok "USB ports can be allowed"
 api -d '{"id":"flwrap"}' "$base/api/programs/install" >/dev/null
 [ "$(prog flwrap found)" = true ]; ok "a program can be installed"
 
+# Ubuntu 26.04's flrig crashes, so there the launcher must offer its repair.
+if [ "$(dpkg-query -W -f '${Version}' flrig)" = 2.0.05-1build1 ]; then
+  api -d '{"id":"flrig"}' "$base/api/launch" | grep -q 'Updates page'; ok "a crashing flrig is explained"
+  api -d '{}' "$base/api/updates/check" >/dev/null
+  api -d '{"id":"flrig"}' "$base/api/updates/install" >/dev/null
+  [ "$(dpkg-query -W -f '${Version}' flrig)" = 2.0.05-1build1+lpr1 ]; ok "flrig is repaired"
+fi
+
 for p in flrig fldigi flmsg flamp tqsl js8call chirp gpredict; do
   [ "$(prog $p found)" = true ] || { echo "$p was not found"; exit 1; }
 done; ok "the installed programs are found"

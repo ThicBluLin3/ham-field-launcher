@@ -19,8 +19,14 @@ case "$#:${1-}" in
   apt-get -q -o DPkg::Lock::Timeout=60 update
   apt-cache policy "$2" | grep -q 'Candidate: [0-9]' || exit 3
   only=; [ "$1" = upgrade ] && only=--only-upgrade
+  what=$2
+  # Ubuntu 26.04's own flrig crashes at the start. See linux/flrig.sh.
+  fixed=/usr/lib/lets-play-radio/flrig.deb
+  if [ "$2" = flrig ] && [ -f "$fixed" ] && apt-cache policy flrig | grep -qFx '  Candidate: 2.0.05-1build1'; then
+    what=$fixed only=
+  fi
   out=$(mktemp) || exit 1
-  apt-get -q -y -o DPkg::Lock::Timeout=60 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold install $only "$2" >"$out" 2>&1 </dev/null
+  apt-get -q -y -o DPkg::Lock::Timeout=60 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold install $only "$what" >"$out" 2>&1 </dev/null
   r=$?
   tail -n 25 "$out"
   grep -q 'Could not get lock\|Unable to acquire the dpkg frontend lock' "$out" && r=4

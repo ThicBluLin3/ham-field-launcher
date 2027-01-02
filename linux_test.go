@@ -148,6 +148,18 @@ func TestLinuxPackages(t *testing.T) {
 	if got := aptUpgrades(all); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v", got)
 	}
+	fix := offerFixedFlrig([]aptPackage{{"flrig", brokenFlrig, brokenFlrig}, {"fldigi", brokenFlrig, brokenFlrig}})
+	if got := aptUpgrades(fix); !reflect.DeepEqual(got, []wingetRow{{"flrig", "flrig", brokenFlrig, fixedFlrig}}) {
+		t.Errorf("the repaired flrig: %v", got)
+	}
+	if got := offerFixedFlrig([]aptPackage{{"flrig", fixedFlrig, "2.0.05-1build2"}}); got[0].candidate != "2.0.05-1build2" {
+		t.Errorf("Ubuntu's own repair is not taken: %v", got)
+	}
+	for _, f := range []string{"linux/admin", "linux/flrig.sh", "linux/build.sh"} {
+		if b, _ := os.ReadFile(f); !strings.Contains(string(b), brokenFlrig) {
+			t.Errorf("%s has another flrig version", f)
+		}
+	}
 	for in, want := range map[string]string{"/wsjtx-3.0.1/wsjtx-3.0.1-linux-x86_64.deb": "3.0.1", "/wsjtx-3.0.0/wsjtx_3.0.0_amd64.deb": "3.0.0", "/x/wsjtx-3.1.0-rc1-linux-x86_64.deb": "", "/x/wsjtx-3.0.1-win64.exe": ""} {
 		got := ""
 		if m := linuxInstaller.FindStringSubmatch(in); m != nil {
