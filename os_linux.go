@@ -423,7 +423,7 @@ func showWindow(_, dir string) bool {
 		return false
 	}
 	if c, _ := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", pid)); strings.Contains(string(c), libDir+"window.py") {
-		return syscall.Kill(pid, syscall.SIGUSR1) == nil
+		return syscall.Kill(pid, syscall.SIGUSR2) == nil
 	}
 	return false
 }

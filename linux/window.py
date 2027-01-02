@@ -177,7 +177,9 @@ def front():
 
 
 GLib.timeout_add_seconds(1, clock)
-GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1, front)
+# Not SIGUSR1: WebKit's JavaScript engine stops its threads with that one, and
+# taking it freezes this window the first time the engine cleans its memory.
+GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR2, front)
 GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, lambda: Gtk.main_quit())
 main.show_all()
 page.load_uri(URL)

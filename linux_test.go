@@ -184,6 +184,16 @@ func TestLinuxPorts(t *testing.T) {
 	}
 }
 
+// WebKit needs SIGUSR1 for itself. The window froze on Mint when it took it.
+func TestLinuxWindowSignal(t *testing.T) {
+	for f, want := range map[string]string{"linux/window.py": "signal.SIGUSR2, front", "os_linux.go": "syscall.SIGUSR2"} {
+		b, err := os.ReadFile(f)
+		if s := string(b); err != nil || !strings.Contains(s, want) || strings.Contains(s, "signal.SIGUSR1") || strings.Contains(s, "syscall.SIGUSR1") {
+			t.Errorf("%s uses another signal to bring the window to the front", f)
+		}
+	}
+}
+
 // The script that runs as administrator must refuse everything else.
 func TestLinuxAdmin(t *testing.T) {
 	if _, err := exec.LookPath("sh"); err != nil {
