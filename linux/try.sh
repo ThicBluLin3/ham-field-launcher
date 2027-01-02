@@ -13,6 +13,7 @@ chmod 644 $W/session.sh
 export DISPLAY=:77
 Xvfb :77 -screen 0 1400x900x24 >/dev/null 2>&1 & x=$!
 data=/home/ham/.config/HamFieldLauncher
+rm -f $data/running.txt # an earlier try can leave one
 trap 'pkill -u ham || true; kill $x; cp $data/launcher.log "$out/" || true; rm -f /etc/sudoers.d/ham' EXIT
 sleep 1
 (cd /home/ham && sudo -u ham -H dbus-run-session bash $W/session.sh >/dev/null 2>&1) &
