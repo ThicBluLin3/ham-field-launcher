@@ -6,9 +6,9 @@
 set -e
 cd "$(dirname "$0")/.."
 arch=${1:-amd64}
-v=$(sed -n 's/^var version = "\([0-9.]*\)".*/\1/p' main.go)
+v=$(cat linux/version) # Linux versions come out on their own days
 v=${VERSION:-$v} # a test build can claim another
-[ -n "$v" ] || { echo "no version in main.go"; exit 1; }
+[ -n "$v" ] || { echo "no version in linux/version"; exit 1; }
 root=dist/linux-$arch
 rm -rf "$root"
 umask 022

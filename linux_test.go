@@ -1,6 +1,9 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
 	"io"
 	"io/fs"
 	"net/http"
@@ -231,5 +234,43 @@ func TestLinuxPat(t *testing.T) {
 	gone.Close()
 	if got := freePage([]string{form, free}); got != free {
 		t.Errorf("free address %q", got)
+	}
+}
+
+// On Linux the launcher tells about a new version, and downloads nothing.
+func TestLinuxNews(t *testing.T) {
+	latest := "9.0.0"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/latest-linux.json" {
+			t.Errorf("asked for %s", r.URL.Path)
+		}
+		io.WriteString(w, `{"version":"`+latest+`","file":"lets-play-radio_amd64.deb"}`)
+	}))
+	defer srv.Close()
+	defer func(o string) { selfBase, selfUpdates, newsFile = o, true, "" }(selfBase)
+	selfBase, selfUpdates, newsFile = srv.URL+"/", false, "latest-linux.json"
+	s, _ := newTest(t)
+	if err := s.self.check(); err != nil || s.self.view()["out"] != "9.0.0" || s.self.view()["ready"] != "" {
+		t.Errorf("%v %v", err, s.self.view())
+	}
+	latest = version
+	if s.self.check(); s.self.view()["out"] != "" {
+		t.Errorf("told about the version that is running: %v", s.self.view())
+	}
+}
+
+// The download, its notice and the website have to name the same version.
+func TestLinuxRelease(t *testing.T) {
+	read := func(f string) string { b, _ := os.ReadFile(f); return string(b) }
+	v := strings.TrimSpace(read("linux/version"))
+	var m manifest
+	if err := json.Unmarshal([]byte(read("latest-linux.json")), &m); err != nil || m.Version != v || m.File != "lets-play-radio_amd64.deb" {
+		t.Errorf("latest-linux.json: %v %+v, linux/version is %s", err, m, v)
+	}
+	if got := fmt.Sprintf("%x", sha256.Sum256([]byte(read(m.File)))); got != m.SHA256 {
+		t.Errorf("%s has the checksum %s", m.File, got)
+	}
+	if !strings.Contains(read("docs/index.html"), "Download version "+v+" for Linux") {
+		t.Error("docs/index.html has another Linux version")
 	}
 }

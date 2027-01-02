@@ -32,7 +32,7 @@ func init() {
 	catalogue, sources, sfInstaller = linuxCatalogue, linuxSources, linuxInstaller
 	pageText, say, exeOf = linuxPage, linuxSay, linuxExe
 	systemVersion = latestPackage
-	selfUpdates = false // new versions come as a package
+	selfUpdates, newsFile = false, "latest-linux.json" // new versions come as a package
 	portAccess, allowPorts = serialAccess, func() error { return admin("ports") }
 	if _, err := os.Stat("/usr/bin/apt-get"); err != nil { // not a Debian kind of Linux
 		for id, s := range sources {
