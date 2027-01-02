@@ -21,6 +21,13 @@ import (
 // version and its checksum, and sits beside the program it describes.
 var selfBase = "https://raw.githubusercontent.com/ThicBluLin3/ham-field-launcher/main/"
 
+// selfUpdates is off where no update file is made for this kind of computer.
+var selfUpdates = true
+
+// newsFile names the newest version on a kind of computer where the launcher
+// only tells about it. Its package is then downloaded from the website.
+var newsFile = ""
+
 type manifest struct {
 	Version string `json:"version"`
 	File    string `json:"file"` // gzipped exe, beside the manifest
@@ -36,6 +43,7 @@ type selfUpdater struct {
 	feeds   *feeds
 	on      func() bool
 	ready   *manifest // downloaded, checked, and waiting for a restart
+	out     string    // a newer version to download by hand
 	problem string
 	checked time.Time
 }
@@ -62,7 +70,7 @@ func (s *selfUpdater) loop() {
 func (s *selfUpdater) view() map[string]any {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	v := map[string]any{"version": version, "ready": "", "notes": "", "problem": s.problem, "checked": s.checked}
+	v := map[string]any{"version": version, "ready": "", "out": s.out, "notes": "", "problem": s.problem, "checked": s.checked}
 	if s.ready != nil {
 		v["ready"], v["notes"] = s.ready.Version, s.ready.Notes
 	}
@@ -71,9 +79,16 @@ func (s *selfUpdater) view() map[string]any {
 
 // check looks for a newer launcher and downloads it, ready for a restart.
 func (s *selfUpdater) check() error {
+	if !selfUpdates && newsFile == "" {
+		return nil
+	}
 	s.work.Lock()
 	defer s.work.Unlock()
-	err := s.fetch()
+	get := s.fetch
+	if !selfUpdates {
+		get = s.news
+	}
+	err := get()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.problem = ""
@@ -82,6 +97,21 @@ func (s *selfUpdater) check() error {
 		return err
 	}
 	s.checked = time.Now()
+	return nil
+}
+
+// news looks for a newer launcher without downloading it.
+func (s *selfUpdater) news() error {
+	var m manifest
+	if err := s.feeds.fetchJSON(selfBase+newsFile, &m); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.out = ""
+	if plainVersion.MatchString(m.Version) && newer(m.Version, version) {
+		s.out = m.Version
+	}
 	return nil
 }
 
@@ -227,6 +257,9 @@ func (s *selfUpdater) apply() error {
 }
 
 func (s *selfUpdater) pending() bool {
+	if !selfUpdates {
+		return false
+	}
 	var m manifest
 	if _, err := os.Stat(s.record()); err != nil || loadJSON(s.record(), &m) != nil {
 		return false

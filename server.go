@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -28,6 +29,14 @@ type server struct {
 	parks   *parkBook
 	restart func()
 }
+
+// portAccess says whether the user may use USB serial ports, and allowPorts
+// asks the system to allow it. Only the Linux version needs them.
+var (
+	portAccess  = func() string { return "" }
+	allowPorts  = func() error { return nil }
+	stationCall = func() string { return "" }
+)
 
 func (s *server) selfUpdates() bool {
 	s.store.mu.Lock()
@@ -57,7 +66,12 @@ func (s *server) weeklyCalls() bool {
 func (s *server) handler() http.Handler {
 	m := http.NewServeMux()
 	m.Handle("GET /", s.static)
-	m.HandleFunc("GET /hello", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ham-field-launcher " + version)) })
+	m.HandleFunc("GET /hello", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-HFL-Quiet", strconv.Itoa(int(idleTicks.Load())))
+		w.Write([]byte("ham-field-launcher " + version))
+	})
+	// The window says when it closes. Another one still open checks in again soon.
+	m.HandleFunc("POST /api/bye", s.free(func(r *http.Request) (any, error) { idleTicks.Store(quietTicks); return nil, nil }))
 
 	m.HandleFunc("GET /api/state", s.api(func(r *http.Request) (any, error) {
 		return map[string]any{"version": version, "dataDir": s.store.dir, "settings": s.store.Conf.Settings,
@@ -207,6 +221,8 @@ func (s *server) handler() http.Handler {
 		}
 		return nil, errors.New("no time server could be reached")
 	}))
+	m.HandleFunc("GET /api/ports", s.free(func(r *http.Request) (any, error) { return portAccess(), nil }))
+	m.HandleFunc("POST /api/ports", s.free(func(r *http.Request) (any, error) { err := allowPorts(); return portAccess(), err }))
 	m.HandleFunc("GET /api/gps", s.free(func(r *http.Request) (any, error) { return serialPorts(), nil }))
 	m.HandleFunc("POST /api/gps", s.free(func(r *http.Request) (any, error) {
 		var v GPSPort
@@ -362,7 +378,7 @@ func (s *server) free(f func(*http.Request) (any, error)) http.HandlerFunc {
 		if err != nil {
 			log.Printf("%s: %v", r.URL.Path, err)
 			w.WriteHeader(http.StatusBadRequest)
-			v = map[string]string{"error": err.Error()}
+			v = map[string]string{"error": say(err.Error())}
 		}
 		json.NewEncoder(w).Encode(v)
 	}
@@ -471,6 +487,10 @@ type launchResult struct {
 
 var kitGap = 2 * time.Second
 
+var openedMeanwhile = func(s *server, id string) bool {
+	return slices.ContainsFunc(s.programs(), func(p Program) bool { return p.ID == id && p.Running })
+}
+
 // launch starts one program, or every program in a kit that is not running.
 func (s *server) launch(r *http.Request) (any, error) {
 	var v struct{ ID, Kit, Path string }
@@ -502,6 +522,11 @@ func (s *server) launch(r *http.Request) (any, error) {
 		default:
 			if len(out.Started) > 0 {
 				time.Sleep(kitGap) // let rig control come up first
+				// fldigi can open flamp and flrig by itself, so look again.
+				if openedMeanwhile(s, p.ID) {
+					out.Already = append(out.Already, p.Name)
+					continue
+				}
 			}
 			if err := shellOpen(p.Path, p.Args, p.Dir); err != nil {
 				log.Printf("start %s (%s): %v", p.Name, p.Path, err)

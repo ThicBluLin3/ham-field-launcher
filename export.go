@@ -165,11 +165,13 @@ func zoneName(z *time.Location) string {
 	return "local"
 }
 
+var printKey = "Ctrl+P" // Command-P on a Mac
+
 var form309 = template.Must(template.New("309").Parse(`<!doctype html><html lang="en"><meta charset="utf-8"><title>ICS-309 Communications Log</title>
 <style>@page{size:letter;margin:12mm}body{font:11pt Arial,sans-serif;color:#000;background:#fff;margin:16px}table{border-collapse:collapse;width:100%}
 td,th{border:1px solid #000;padding:4px 6px;text-align:left;vertical-align:top;overflow-wrap:anywhere}th{font-size:9pt}small{display:block;font-size:8pt}thead{display:table-header-group}tr{break-inside:avoid}
 .head td{width:50%;height:34px}.tip{padding:10px;background:#eee;margin-bottom:12px}@media print{.tip{display:none}body{margin:0}}</style>
-<div class="tip">Press Ctrl+P to print this or save it as a PDF. It follows the ICS-309 layout. Check whether your agency requires its own form.</div>
+<div class="tip">Press {{.Key}} to print this or save it as a PDF. It follows the ICS-309 layout. Check whether your agency requires its own form.</div>
 <table class="head"><tr><td><b>COMMUNICATIONS LOG</b><br>ICS 309</td><td><small>1. Incident name</small>{{.N.Incident}}</td></tr>
 <tr><td><small>2. Operational period</small>{{.N.Period}}</td><td><small>3. Radio net name (for net control) or tactical call</small>{{.N.Net}}</td></tr>
 <tr><td colspan="2"><small>4. Radio operator (name, call sign)</small>{{.Op}}</td></tr></table>
@@ -188,7 +190,7 @@ func ics309HTML(n NetLog, c Settings) []byte {
 		rows = append(rows, row{e.Time.In(z).Format("01/02 15:04"), e})
 	}
 	var b bytes.Buffer
-	form309.Execute(&b, map[string]any{"N": n, "Op": operatorOf(n, c), "Zone": zoneName(z), "Rows": rows, "Now": time.Now().In(z).Format("2006-01-02 15:04")})
+	form309.Execute(&b, map[string]any{"Key": printKey, "N": n, "Op": operatorOf(n, c), "Zone": zoneName(z), "Rows": rows, "Now": time.Now().In(z).Format("2006-01-02 15:04")})
 	return b.Bytes()
 }
 

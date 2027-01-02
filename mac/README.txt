@@ -1,0 +1,24 @@
+LET'S PLAY RADIO FOR MAC
+Less setup. More CQ.
+Ham radio made easy
+
+Needs macOS 13 (Ventura) or newer, on Apple silicon or Intel.
+
+To start
+1. Drag Let's Play Radio into the Applications folder.
+2. Open it from Applications. macOS says it came from the internet. Press Open.
+3. If macOS says the program contains malware, do not open it, and report it on
+   the page below.
+4. Enter your callsign and grid square in Setup, and press Save.
+
+It has its own window and does not need a browser. Close the window to quit.
+
+What is different from Windows
+- Programs are not installed for you. The launcher opens the maker's page, and
+  you drag the program into Applications.
+- Winlink Express, VARA and some others are made for Windows only.
+- This version does not update itself.
+
+Source code and problem reports:
+https://github.com/ThicBluLin3/ham-field-launcher
+Free and open source, under the GNU General Public License, version 3 or later.

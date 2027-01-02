@@ -1,0 +1,17 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: Let's Play Radio
+Source: https://github.com/ThicBluLin3/ham-field-launcher
+
+Files: *
+Copyright: 2026-2027 the Let's Play Radio contributors
+License: GPL-3
+ On Debian systems, the full text of the GNU General Public License version 3
+ can be found in /usr/share/common-licenses/GPL-3.
+ Outside code and data are credited in web/credits.txt in the source.
+
+Files: usr/lib/lets-play-radio/flrig.deb
+Copyright: David Freese W1HKJ and the flrig contributors
+License: GPL-3
+ It is Ubuntu's flrig 2.0.05-1build1 with other build settings. Its source is
+ https://launchpad.net/ubuntu/+source/flrig/2.0.05-1build1 and linux/flrig.sh
+ in this program's source builds it.

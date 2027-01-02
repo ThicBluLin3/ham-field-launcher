@@ -241,7 +241,7 @@ func defaultChecklists() []Checklist {
 		return Checklist{Name: name, Items: items, Done: make([]bool, len(items))}
 	}
 	return []Checklist{
-		mk("RACES", "Activation confirmed by the served agency or EC", "ID badge and vest", "Radio, mic, spare handheld", "Antennas, coax, adapters", "Batteries charged, power supply, fuses", "Laptop charged, USB cables, sound interface", "PC clock checked", "ICS-213, ICS-214 and ICS-309 forms, pens", "Local frequency list loaded", "Winlink and flmsg message tested before leaving", "Water, food, medication, weather gear", "Check in with net control"),
+		mk("RACES", "Activation confirmed by the served agency or EC", "ID badge and vest", "Radio, mic, spare handheld", "Antennas, coax, adapters", "Batteries charged, power supply, fuses", "Laptop charged, USB cables, sound interface", say("PC clock checked"), "ICS-213, ICS-214 and ICS-309 forms, pens", "Local frequency list loaded", "Winlink and flmsg message tested before leaving", "Water, food, medication, weather gear", "Check in with net control"),
 		mk("POTA", "Park reference checked on pota.app", "Park open, permit and hours checked", "Radio, mic or key", "Antenna, mast, coax, ground stakes", "Battery charged", "Laptop charged, clock checked", "Activation scheduled or spotted", "Paper log as backup", "Water, sun and bug protection", "Site left clean"),
 	}
 }

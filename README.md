@@ -4,7 +4,7 @@
 
 Maintained by Adam Watson, N4AKW. Website: [letsplayradio.com](https://letsplayradio.com)
 
-One window for ham radio in the field on Windows, made for RACES and POTA.
+One window for ham radio in the field on Windows and Linux, made for RACES and POTA.
 
 - Getting started page: three questions give a new ham an ordered plan, with one-press installs
 - USB GPS for your grid square and a clock check without internet
@@ -30,13 +30,21 @@ Download [HamFieldLauncher.zip](https://github.com/ThicBluLin3/ham-field-launche
 
 The program is signed since version 0.7.0. The publisher is "Open Source Developer Adam Watson". Windows may still ask before running it, because it is new. If Windows shows another publisher, or names a virus or a Trojan, do not run it, and please [open an issue](https://github.com/ThicBluLin3/ham-field-launcher/issues).
 
+For Linux, download [lets-play-radio_amd64.deb](https://github.com/ThicBluLin3/ham-field-launcher/raw/main/lets-play-radio_amd64.deb) and open it, or run `sudo apt install ./lets-play-radio_amd64.deb`. It needs a 64-bit PC with Linux Mint 22 or 27, or Ubuntu 24.04 or 26.04.
+
 Windows Defender blocked version 0.6.0 as `Trojan:Script/Wacatac.B!ml` on 2026-12-26. Microsoft reviewed that file, found it was not malware, and removed the detection. Version 0.7.0 was sent to Microsoft on 2026-12-27, and their answer is still open. Version 0.7.1 only fixes installing and updating flrig, and finding World Radio League Desktop.
 
 ## Build it
 
 With Go installed, run `./release.sh "What changed."` on Linux, macOS or WSL. It tests and builds the program, and writes `latest.json` and `HamFieldLauncher.exe.gz`, which running launchers update from once they are on `main`.
 
+A Mac version is being tested and has no public download yet. `mac/build.sh` makes it on a Mac, and [a workflow](.github/workflows/mac.yml) builds and starts it on one of GitHub's Macs for each pull request. It shares the pages in `web`; `mac_text.go` changes their wording from Windows to Mac, and `programs_mac.go` lists the programs it looks for.
+
 Map outlines come from Natural Earth and the US Census Bureau, by way of the `world-atlas` and `us-atlas` packages.
+
+### Linux version
+
+`linux/release.sh "What changed."` makes the download and `latest-linux.json`, which tells running Linux launchers that there is a new version. They do not install it by themselves. `linux/build.sh` makes one `.deb` for Debian, Ubuntu and Linux Mint, and `linux/try.sh` tries it on a throwaway Ubuntu. It shows the same pages in its own window (`linux/window.py`), installs programs from the system's own software catalog, and asks for a password first. Only `linux/admin` runs as administrator. Winlink Express and VARA are made for Windows only, so Pat takes their place. The flrig in Ubuntu 26.04 and Mint 27 crashes at the start, so the package brings a repaired build, made by `linux/flrig.sh`.
 
 ## License
 

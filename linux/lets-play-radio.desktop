@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Let's Play Radio
+GenericName=Ham radio launcher
+Comment=Starts ham radio programs, and shows time, weather, bands and logs
+Exec=lets-play-radio
+Icon=lets-play-radio
+Terminal=false
+Categories=Network;HamRadio;
+Keywords=ham;amateur;radio;POTA;RACES;fldigi;ICS;
+StartupWMClass=lets-play-radio
+StartupNotify=true

@@ -35,6 +35,9 @@ var idleTicks atomic.Int32
 
 const maxIdleTicks = 48 // 4 minutes
 
+// quietTicks is how long an open window can go without checking in.
+const quietTicks = 7
+
 func main() {
 	if len(os.Args) == 2 && os.Args[1] == "--version" {
 		fmt.Println(version)
@@ -48,6 +51,9 @@ func main() {
 	if err != nil {
 		fatal(err.Error())
 	}
+	if detach() {
+		return
+	}
 	// Set when a new version takes over from the one before it.
 	resumeAddr, resumeToken, resuming := strings.Cut(os.Getenv("HFL_RESUME"), " ")
 	os.Unsetenv("HFL_RESUME") // not for the programs started from here
@@ -55,8 +61,16 @@ func main() {
 	// A second start opens another window on the copy that is already running.
 	runFile := filepath.Join(dir, "running.txt")
 	if b, err := os.ReadFile(runFile); err == nil && !resuming {
-		if u := strings.TrimSpace(string(b)); alreadyRunning(u) {
-			openWindow(u, dir)
+		u := strings.TrimSpace(string(b))
+		if _, own := windowOpen(); own { // the last copy may be ending, as its window just closed
+			for i := 0; i < 30 && alreadyRunning(u); i++ {
+				time.Sleep(200 * time.Millisecond)
+			}
+		}
+		if alreadyRunning(u) {
+			if !showWindow(u, dir) {
+				openWindow(u, dir)
+			}
 			return
 		}
 	}
@@ -114,9 +128,14 @@ func main() {
 	os.WriteFile(runFile, []byte(url), 0o600)
 
 	static, _ := fs.Sub(webFiles, "web")
-	s := &server{store: store, token: token, host: ln.Addr().String(), static: http.FileServer(http.FS(static)), feeds: f, self: self, scan: newScan(dir), calls: newCallbook(dir, f), parks: &parkBook{dir: filepath.Join(dir, "parks")}}
+	s := &server{store: store, token: token, host: ln.Addr().String(), static: pages(static), feeds: f, self: self, scan: newScan(dir), calls: newCallbook(dir, f), parks: &parkBook{dir: filepath.Join(dir, "parks")}}
 	s.up = newUpdater(dir, s.feeds, s.programs, s.autoUpdates)
 	self.on = s.selfUpdates
+	stationCall = func() string {
+		s.store.mu.Lock()
+		defer s.store.mu.Unlock()
+		return s.store.Conf.Settings.Callsign
+	}
 	web := &http.Server{Handler: s.handler()}
 	s.restart = func() {
 		web.Close() // the window's connections too, or Windows may not free the address
@@ -136,11 +155,7 @@ func main() {
 	} else {
 		fmt.Println(url)
 	}
-	for range time.Tick(5 * time.Second) {
-		if idleTicks.Add(1) > maxIdleTicks {
-			break
-		}
-	}
+	waitForClose()
 	s.up.installing.Lock() // let a running installer finish; a check can be dropped
 	if self.pending() {
 		if err := self.apply(); err != nil {
@@ -149,8 +164,57 @@ func main() {
 	}
 	if b, _ := os.ReadFile(runFile); string(b) == url {
 		os.Remove(runFile)
+		closeWindow() // not when a newer copy took over, whose window is in the same browser
 	}
 	log.Print("window closed, exiting")
+}
+
+// waitForClose returns when the window is gone. The Mac version can see its own
+// window. Elsewhere, the window's page checks in until it is closed.
+func waitForClose() {
+	for {
+		open, own := windowOpen()
+		if !own {
+			break
+		}
+		if !open {
+			return
+		}
+		idleTicks.Store(0)
+		time.Sleep(time.Second)
+	}
+	for range time.Tick(5 * time.Second) {
+		if idleTicks.Add(1) > maxIdleTicks {
+			return
+		}
+	}
+}
+
+// pageText changes the wording of a page, and say that of a message, where the
+// Mac version differs. Both are left alone on Windows.
+var (
+	pageText func(name, text string) string
+	say      = func(s string) string { return s }
+)
+
+// pages serves the files of the window.
+func pages(static fs.FS) http.Handler {
+	files := http.FileServer(http.FS(static))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		name := strings.TrimPrefix(r.URL.Path, "/")
+		if name == "" {
+			name = "index.html"
+		}
+		kind := map[string]string{".js": "text/javascript; charset=utf-8", ".html": "text/html; charset=utf-8"}[filepath.Ext(name)]
+		if pageText != nil && kind != "" {
+			if b, err := fs.ReadFile(static, name); err == nil {
+				w.Header().Set("Content-Type", kind)
+				io.WriteString(w, pageText(name, string(b)))
+				return
+			}
+		}
+		files.ServeHTTP(w, r)
+	})
 }
 
 func alreadyRunning(u string) bool {
