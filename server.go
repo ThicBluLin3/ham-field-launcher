@@ -487,6 +487,10 @@ type launchResult struct {
 
 var kitGap = 2 * time.Second
 
+var openedMeanwhile = func(s *server, id string) bool {
+	return slices.ContainsFunc(s.programs(), func(p Program) bool { return p.ID == id && p.Running })
+}
+
 // launch starts one program, or every program in a kit that is not running.
 func (s *server) launch(r *http.Request) (any, error) {
 	var v struct{ ID, Kit, Path string }
@@ -518,6 +522,11 @@ func (s *server) launch(r *http.Request) (any, error) {
 		default:
 			if len(out.Started) > 0 {
 				time.Sleep(kitGap) // let rig control come up first
+				// fldigi can open flamp and flrig by itself, so look again.
+				if openedMeanwhile(s, p.ID) {
+					out.Already = append(out.Already, p.Name)
+					continue
+				}
 			}
 			if err := shellOpen(p.Path, p.Args, p.Dir); err != nil {
 				log.Printf("start %s (%s): %v", p.Name, p.Path, err)

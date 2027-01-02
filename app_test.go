@@ -843,3 +843,21 @@ func TestAfterClubFiles(t *testing.T) {
 		}
 	}
 }
+
+// fldigi can open flamp by itself while a kit starts. A second copy is no help.
+func TestKitLooksAgain(t *testing.T) {
+	s, call := newTest(t)
+	gap, look := kitGap, openedMeanwhile
+	defer func() { kitGap, openedMeanwhile = gap, look }()
+	kitGap = 0
+	openedMeanwhile = func(_ *server, id string) bool { return id == "flamp" }
+	for _, id := range []string{"fldigi", "flamp"} {
+		f := filepath.Join(t.TempDir(), id+".exe")
+		os.WriteFile(f, nil, 0o755)
+		s.store.Conf.Programs = append(s.store.Conf.Programs, ProgramEdit{ID: id, Path: f, Kits: []string{"TEST"}})
+	}
+	_, b := call("POST", "/api/launch", `{"kit":"TEST"}`)
+	if !strings.Contains(b, `"started":["fldigi"]`) || !strings.Contains(b, `"already":["flamp"]`) {
+		t.Error(b)
+	}
+}
