@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
@@ -293,44 +292,43 @@ func shellOpen(path, args, dir string) error {
 	return start(append([]string{path}, opts...), dir, env...)
 }
 
-const patPage = "http://localhost:8080/"
+// Pat's usual address is localhost:8080, but flmsg takes that one for its forms.
+var patPages = []string{"http://localhost:8090/", "http://localhost:8091/", "http://localhost:8092/", "http://localhost:8080/"}
 
 // startPat runs Pat, which shows its pages in the browser, and opens them.
 func startPat(path string) error {
-	up := func() bool {
-		r, err := (&http.Client{Timeout: time.Second}).Get(patPage)
-		if err != nil {
-			return false
-		}
-		r.Body.Close()
-		return true
+	page := ""
+	if runningExes()[filepath.Base(path)] {
+		page = findPat(patPages)
 	}
-	if running := runningExes(); !running[filepath.Base(path)] {
-		if up() {
-			return errors.New("another program is using the address Pat needs, localhost:8080")
+	if page == "" {
+		if page = freePage(patPages); page == "" {
+			return errors.New("other programs are using the addresses that Pat can have. Restart the PC, then try again")
 		}
 		cmd := []string{path}
 		if c := stationCall(); c != "" {
 			cmd = append(cmd, "--mycall", c)
 		}
-		if err := start(append(cmd, "http"), ""); err != nil {
+		if err := start(append(cmd, "http", "--addr", strings.TrimSuffix(strings.TrimPrefix(page, "http://"), "/")), ""); err != nil {
 			if stationCall() == "" {
 				return errors.New("it needs your callsign. Enter it on the Setup page, then start Pat again")
 			}
 			return err
 		}
-	}
-	for range 20 {
-		if up() {
-			if err := start([]string{"xdg-open", patPage}, ""); err != nil {
-				log.Printf("Pat's page: %v", err)
-				return errors.New("it is running, but no web browser opened. Go to " + patPage + " in your browser")
-			}
-			return nil
+		up := false
+		for i := 0; i < 20 && !up; i++ {
+			time.Sleep(250 * time.Millisecond)
+			up = findPat([]string{page}) != ""
 		}
-		time.Sleep(250 * time.Millisecond)
+		if !up {
+			return errors.New("its page did not open. Close Pat if it is running, then try again")
+		}
 	}
-	return errors.New("its page did not open. Try " + patPage + " in your browser")
+	if err := start([]string{"xdg-open", page}, ""); err != nil {
+		log.Printf("Pat's page: %v", err)
+		return errors.New("it is running, but no web browser opened. Go to " + page + " in your browser")
+	}
+	return nil
 }
 
 // showFile selects a file in the file manager, or else opens its folder.

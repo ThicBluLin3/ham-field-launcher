@@ -1,7 +1,10 @@
 package main
 
 import (
+	"io"
 	"io/fs"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -206,5 +209,27 @@ func TestLinuxAdmin(t *testing.T) {
 		if c.ProcessState == nil || c.ProcessState.ExitCode() != 2 {
 			t.Errorf("%q was not refused: %v", a, c.ProcessState)
 		}
+	}
+}
+
+// flmsg uses Pat's usual address, so the launcher looks for Pat and not just for an answer.
+func TestLinuxPat(t *testing.T) {
+	serve := func(title string) *httptest.Server {
+		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "<html><title>"+title+"</title>") }))
+		t.Cleanup(s.Close)
+		return s
+	}
+	form, pat := serve("flmsg form").URL+"/", serve("Pat - Mailbox").URL+"/"
+	if got := findPat([]string{form, pat}); got != pat {
+		t.Errorf("found Pat at %q", got)
+	}
+	if got := findPat([]string{form}); got != "" {
+		t.Errorf("took another program for Pat: %q", got)
+	}
+	gone := httptest.NewServer(nil)
+	free := gone.URL + "/"
+	gone.Close()
+	if got := freePage([]string{form, free}); got != free {
+		t.Errorf("free address %q", got)
 	}
 }

@@ -1,11 +1,15 @@
 package main
 
 import (
+	"io"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 // The Linux version's own list of programs, and what it reads from menu files
@@ -327,6 +331,34 @@ func aptUpgrades(all []aptPackage) []wingetRow {
 		}
 	}
 	return out
+}
+
+// findPat gives the first of the addresses where Pat shows its page, or "".
+func findPat(pages []string) string {
+	c := &http.Client{Timeout: time.Second}
+	for _, p := range pages {
+		r, err := c.Get(p)
+		if err != nil {
+			continue
+		}
+		b, _ := io.ReadAll(io.LimitReader(r.Body, 64<<10))
+		r.Body.Close()
+		if strings.Contains(string(b), "<title>Pat") {
+			return p
+		}
+	}
+	return ""
+}
+
+// freePage gives the first of the addresses that no program uses, or "".
+func freePage(pages []string) string {
+	for _, p := range pages {
+		if l, err := net.Listen("tcp", strings.TrimSuffix(strings.TrimPrefix(p, "http://"), "/")); err == nil {
+			l.Close()
+			return p
+		}
+	}
+	return ""
 }
 
 // usbPorts makes the list to choose a GPS from. The name of the device is in
