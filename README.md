@@ -40,6 +40,10 @@ A Mac version is being tested and has no public download yet. `mac/build.sh` mak
 
 Map outlines come from Natural Earth and the US Census Bureau, by way of the `world-atlas` and `us-atlas` packages.
 
+### Linux version
+
+Not released yet. `linux/build.sh` makes one `.deb` for Debian, Ubuntu and Linux Mint, and `linux/try.sh` tries it on a throwaway Ubuntu. It shows the same pages in its own window (`linux/window.py`), installs programs from the system's own software catalog, and asks for a password first. Only `linux/admin` runs as administrator. Winlink Express and VARA are made for Windows only, so Pat takes their place.
+
 ## License
 
 Free and open source under the [GNU General Public License](LICENSE), version 3 or later, with an [additional permission for app stores](LICENSE-APP-STORE.md). Credits for the work of others in the program are in [web/credits.txt](web/credits.txt). The radio programs it opens or downloads are separate and have their own licenses.

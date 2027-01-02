@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>Let's Play Radio</vendor>
+  <vendor_url>https://letsplayradio.com</vendor_url>
+  <icon_name>lets-play-radio</icon_name>
+  <action id="com.letsplayradio.admin">
+    <description>Install ham radio programs and allow USB radio ports</description>
+    <message>Let's Play Radio needs your password to change this PC</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/lets-play-radio/admin</annotate>
+  </action>
+</policyconfig>

@@ -25,7 +25,7 @@ func private(s string, c Settings) string {
 	s = workFolder.ReplaceAllString(s, "OneDrive")
 	s = secret.ReplaceAllString(s, "(removed)")
 	host, _ := os.Hostname()
-	for _, w := range []string{c.Callsign, c.Operator, c.Grid, os.Getenv("USERNAME"), host} {
+	for _, w := range []string{c.Callsign, c.Operator, c.Grid, os.Getenv("USERNAME"), os.Getenv("USER"), host} {
 		if w = strings.TrimSpace(w); len(w) > 2 {
 			s = regexp.MustCompile(`(?i)(^|[^\pL\pN])`+regexp.QuoteMeta(w)+`($|[^\pL\pN])`).ReplaceAllString(s, "${1}(removed)${2}")
 		}

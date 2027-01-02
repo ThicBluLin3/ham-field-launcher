@@ -245,6 +245,10 @@ type release struct {
 	size               int64
 }
 
+// systemVersion is the version of a package the system has to offer. Only the
+// Linux version can ask for it.
+var systemVersion func(pkg string) string
+
 func (u *updater) latest(s source) (release, bool, error) {
 	switch {
 	case s.sf != "":
@@ -254,6 +258,9 @@ func (u *updater) latest(s source) (release, bool, error) {
 		}
 		r, err := parseSourceForge(b)
 		return r, err == nil, err
+	case systemVersion != nil && s.wingetID != "":
+		v := systemVersion(s.wingetID)
+		return release{version: v}, v != "", nil
 	case s.gitlab != "":
 		var tags []struct{ Name string }
 		if err := u.feeds.fetchJSON(gitlabBase+"/api/v4/projects/"+url.PathEscape(s.gitlab)+"/repository/tags?per_page=50", &tags); err != nil {
@@ -282,7 +289,7 @@ func (u *updater) latest(s source) (release, bool, error) {
 var (
 	plainVersion = regexp.MustCompile(`^\d+(\.\d+)+$`)
 	sfInstaller  = regexp.MustCompile(`/[A-Za-z]+-(\d+(?:\.\d+)+)(?:_setup|_setup_(?:32|64)|-win(?:32|64))\.exe$`)
-	versionIn    = regexp.MustCompile(`\d+(\.\d+)+`)
+	versionIn    = regexp.MustCompile(`\d+(\.\d+)+|\b20\d{6}\b`) // CHIRP uses a date
 )
 
 // parseSourceForge finds the newest released Windows installer in a project's

@@ -145,7 +145,7 @@ function launchPage() {
   const shown = programs.filter(p => !p.hidden), have = shown.filter(p => p.found), miss = shown.filter(p => !p.found), hidden = programs.filter(p => p.hidden);
   const groups = [...new Set(have.map(p => p.group))];
   const kit = k => { const m = have.filter(p => p.kits.includes(k)); return `<button class="kit" data-kit="${k}"><b>Start ${k} kit</b><span>${m.length ? esc(m.map(p => p.name.replace("World Radio League", "WRL")).join(", ")) : "No programs found yet"}</span></button>`; };
-  page.innerHTML = `<h1>Launch</h1><div class="split"><div>
+  page.innerHTML = `<h1>Launch</h1><div class="split"><div>${portsPanel(true)}
   <div class="kits">${KITS.map(kit).join("")}</div><p class="small dim">Programs that are already open are left alone. To change a kit, use Edit on a program.</p>
   ${groups.map(g => `<h2>${esc(g)}</h2><div class="progs">${have.filter(p => p.group === g).map(p => `<div class="prog"><button data-run="${esc(p.id)}"><b>${esc(p.name)}</b><span>${esc(p.desc || p.path)}</span>${p.running ? "<em>Running</em>" : ""}</button><button class="more" data-edit="${esc(p.id)}" aria-label="Edit ${esc(p.name)}">Edit</button></div>`).join("")}</div>`).join("")}
   ${have.length ? "" : `<div class="panel"><h2>No ham programs were found on this PC</h2><p>Install one from the list below, or point the launcher at a program you already have.</p></div>`}
@@ -156,11 +156,19 @@ function launchPage() {
   on("[data-go]", "click", e => go(e.target.dataset.go));
   on("[data-url]", "click", e => api("open", { url: e.target.dataset.url }));
   on("[data-edit]", "click", e => editProgram(programs.find(p => p.id === e.target.dataset.edit)));
-  on("#add", "click", () => editProgram(null)); installButtons();
+  on("#add", "click", () => editProgram(null)); installButtons(); portsButtons();
   on("#scan", "click", e => rescan(e.target));
   on("[data-run]", "click", e => launch({ id: e.currentTarget.dataset.run }));
   on("[data-kit]", "click", e => launch({ kit: e.currentTarget.dataset.kit }, e.currentTarget));
 }
+// ---- USB serial ports, which Linux keeps closed to new users ----
+let ports = "", portsLater = false;
+const portsPanel = ask => !ports || ask && portsLater ? "" : `<div class="stale row mid noprint"><span class="grow">${ports === "ask" ? "<b>This PC does not let your programs use a radio's USB port yet.</b> Allow it once, then log out and back in." : "<b>USB radio ports are allowed.</b> Log out and back in, or restart the PC, before you use them."}</span>${ports === "ask" ? `<button class="btn" data-ports="allow">Allow USB ports</button>` : ""}${ask ? `<button class="link" data-ports="later">Not now</button>` : ""}</div>`;
+function portsButtons() {
+  on("[data-ports=allow]", "click", async e => { e.target.disabled = true; try { ports = await api("ports", {}); toast(ports ? "Allowed. Log out and back in to use it." : "USB ports are allowed."); } finally { pages[tab][1](); } });
+  on("[data-ports=later]", "click", () => { portsLater = true; pages[tab][1](); });
+}
+api("ports").then(v => { ports = v; if (v) { redraw("launch"); redraw("rig"); } }).catch(() => { });
 async function launch(what, btn) {
   if (btn) btn.disabled = true;
   try {
@@ -667,6 +675,7 @@ function rigPage() {
   const link = l => `<button class="link" data-url="${esc(l.url)}">${esc(l.name)}</button>`;
   page.innerHTML = `<div class="row mid"><h1 class="grow">Radio setup</h1>${s ? `<button class="btn noprint" id="print">Print this guide</button>` : ""}</div>
   <p class="noprint">Choose your radio, and get the steps to connect it to this PC for fldigi and other digital programs.</p>
+  ${portsPanel()}
   <div class="panel noprint"><label for="rig"><b>Which radio do you have?</b></label>
   <select id="rig"><option value="">Choose your radio</option>${[...new Set(rigs.map(x => x.brand))].map(n => `<optgroup label="${esc(n)}">${rigs.filter(x => x.brand === n).map(x => `<option value="${x.id}" ${x === r ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</optgroup>`).join("")}</select>
   ${r && !need ? `<p>This radio has its own sound card, so it needs only a USB cable.</p>` : ""}
@@ -687,7 +696,7 @@ function rigPage() {
   on("[data-done]", "change", e => { const k = e.target.dataset.done; return save({ done: { ...g.done, [k]: e.target.checked } }).then(() => page.querySelector(`[data-done=${k}]`)?.focus()); });
   on("[data-url]", "click", e => api("open", { url: e.target.dataset.url })); on("[data-run]", "click", e => launch({ id: e.target.dataset.run }, e.target));
   on("[data-tips]", "click", async e => { S.radioTips = await api("radiotips/remove", { id: e.target.dataset.tips }); rigPage(); });
-  on("#print", "click", () => window.print()); installButtons();
+  on("#print", "click", () => window.print()); installButtons(); portsButtons();
 }
 
 // ---- callsign lookup ----

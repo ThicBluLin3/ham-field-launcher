@@ -1,0 +1,10 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: Let's Play Radio
+Source: https://github.com/ThicBluLin3/ham-field-launcher
+
+Files: *
+Copyright: 2026-2027 the Let's Play Radio contributors
+License: GPL-3
+ On Debian systems, the full text of the GNU General Public License version 3
+ can be found in /usr/share/common-licenses/GPL-3.
+ Outside code and data are credited in web/credits.txt in the source.

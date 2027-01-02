@@ -131,6 +131,11 @@ func main() {
 	s := &server{store: store, token: token, host: ln.Addr().String(), static: pages(static), feeds: f, self: self, scan: newScan(dir), calls: newCallbook(dir, f), parks: &parkBook{dir: filepath.Join(dir, "parks")}}
 	s.up = newUpdater(dir, s.feeds, s.programs, s.autoUpdates)
 	self.on = s.selfUpdates
+	stationCall = func() string {
+		s.store.mu.Lock()
+		defer s.store.mu.Unlock()
+		return s.store.Conf.Settings.Callsign
+	}
 	web := &http.Server{Handler: s.handler()}
 	s.restart = func() {
 		web.Close() // the window's connections too, or Windows may not free the address

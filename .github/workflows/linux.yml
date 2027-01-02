@@ -1,0 +1,46 @@
+# Builds the Linux version, installs it on a clean Ubuntu and tries it there
+# with real ham programs. It keeps the package with the run, and publishes
+# nothing. Mint 22 is made from Ubuntu 24.04, and Mint 27 from 26.04.
+name: Linux version
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["*.go", go.mod, "web/**", "linux/**", .github/workflows/linux.yml]
+permissions:
+  contents: read
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        ubuntu: ["24.04", "26.04"]
+    runs-on: ubuntu-latest
+    container: ubuntu:${{ matrix.ubuntu }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - run: apt-get update -q && apt-get install -y -q ca-certificates git curl jq sudo librsvg2-bin xvfb openbox xdotool x11-utils imagemagick dbus-x11 procps
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: go vet . && go vet -tags app . && go test -count=1 .
+      - run: linux/build.sh amd64 && linux/build.sh arm64
+      - name: Install it with real ham programs
+        run: apt-get install -y -q ./dist/lets-play-radio_*_amd64.deb fldigi flrig flmsg flamp js8call trustedqsl gpredict pat chirp
+      - run: linux/try.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ubuntu-${{ matrix.ubuntu }}
+          path: |
+            dist/*.deb
+            dist/try-linux/

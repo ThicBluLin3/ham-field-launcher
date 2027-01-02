@@ -30,6 +30,14 @@ type server struct {
 	restart func()
 }
 
+// portAccess says whether the user may use USB serial ports, and allowPorts
+// asks the system to allow it. Only the Linux version needs them.
+var (
+	portAccess  = func() string { return "" }
+	allowPorts  = func() error { return nil }
+	stationCall = func() string { return "" }
+)
+
 func (s *server) selfUpdates() bool {
 	s.store.mu.Lock()
 	defer s.store.mu.Unlock()
@@ -213,6 +221,8 @@ func (s *server) handler() http.Handler {
 		}
 		return nil, errors.New("no time server could be reached")
 	}))
+	m.HandleFunc("GET /api/ports", s.free(func(r *http.Request) (any, error) { return portAccess(), nil }))
+	m.HandleFunc("POST /api/ports", s.free(func(r *http.Request) (any, error) { err := allowPorts(); return portAccess(), err }))
 	m.HandleFunc("GET /api/gps", s.free(func(r *http.Request) (any, error) { return serialPorts(), nil }))
 	m.HandleFunc("POST /api/gps", s.free(func(r *http.Request) (any, error) {
 		var v GPSPort
