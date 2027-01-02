@@ -219,7 +219,7 @@ func listPrograms(edits []ProgramEdit, apps []App) []Program {
 		if p.exe == "" && strings.EqualFold(filepath.Ext(p.Path), ".exe") {
 			p.exe = strings.ToLower(filepath.Base(p.Path))
 		}
-		p.Running = p.exe != "" && running[p.exe]
+		p.Running = p.exe != "" && running[p.exe] || running[strings.ToLower(p.Path)] // a Mac lists whole paths
 	}
 	return out
 }

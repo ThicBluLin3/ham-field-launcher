@@ -1,0 +1,37 @@
+# Builds the Mac version on a real Mac, starts it there, and keeps the disk
+# image and pictures with the run. It publishes nothing.
+name: Mac version
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["*.go", go.mod, "web/**", "mac/**", .github/workflows/mac.yml]
+permissions:
+  contents: read
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-15-intel] # Apple silicon and Intel
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: go vet . && go test -count=1 -v -run 'TestMac|TestDarwin' .
+      - run: mac/build.sh
+      - name: Start it the way a user does
+        run: mac/try.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.os }}
+          path: |
+            dist/*.dmg
+            dist/try/

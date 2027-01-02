@@ -21,6 +21,9 @@ import (
 // version and its checksum, and sits beside the program it describes.
 var selfBase = "https://raw.githubusercontent.com/ThicBluLin3/ham-field-launcher/main/"
 
+// selfUpdates is off where no update file is made for this kind of computer.
+var selfUpdates = true
+
 type manifest struct {
 	Version string `json:"version"`
 	File    string `json:"file"` // gzipped exe, beside the manifest
@@ -71,6 +74,9 @@ func (s *selfUpdater) view() map[string]any {
 
 // check looks for a newer launcher and downloads it, ready for a restart.
 func (s *selfUpdater) check() error {
+	if !selfUpdates {
+		return nil
+	}
 	s.work.Lock()
 	defer s.work.Unlock()
 	err := s.fetch()
@@ -227,6 +233,9 @@ func (s *selfUpdater) apply() error {
 }
 
 func (s *selfUpdater) pending() bool {
+	if !selfUpdates {
+		return false
+	}
 	var m manifest
 	if _, err := os.Stat(s.record()); err != nil || loadJSON(s.record(), &m) != nil {
 		return false

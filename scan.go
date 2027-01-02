@@ -54,8 +54,11 @@ func (s *pcScan) run() {
 	defer s.busy.Unlock()
 	began := time.Now()
 	apps := storeApps()
-	apps = append(apps, searchFiles(searchRoots(), began.Add(40*time.Second))...)
-	log.Printf("search of this PC found %d entries in %v", len(apps), time.Since(began).Round(time.Millisecond))
+	roots := searchRoots()
+	apps = append(apps, searchFiles(roots, began.Add(40*time.Second))...)
+	if len(roots) > 0 { // a Mac has nothing to search but its Applications folders
+		log.Printf(say("search of this PC found %d entries in %v"), len(apps), time.Since(began).Round(time.Millisecond))
+	}
 	s.mu.Lock()
 	s.apps, s.done = apps, true
 	s.mu.Unlock()

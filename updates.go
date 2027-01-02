@@ -153,7 +153,7 @@ func (u *updater) check() {
 	var errs []string
 	fail := func(what string, err error) {
 		log.Printf("update check, %s: %v", what, err)
-		errs = append(errs, what+": "+plainError(err))
+		errs = append(errs, what+": "+say(plainError(err)))
 	}
 	wg, err := wingetUpgrades()
 	if err != nil {

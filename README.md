@@ -36,6 +36,8 @@ Windows Defender blocked version 0.6.0 as `Trojan:Script/Wacatac.B!ml` on 2026-1
 
 With Go installed, run `./release.sh "What changed."` on Linux, macOS or WSL. It tests and builds the program, and writes `latest.json` and `HamFieldLauncher.exe.gz`, which running launchers update from once they are on `main`.
 
+A Mac version is being tested and has no public download yet. `mac/build.sh` makes it on a Mac, and [a workflow](.github/workflows/mac.yml) builds and starts it on one of GitHub's Macs for each pull request. It shares the pages in `web`; `mac_text.go` changes their wording from Windows to Mac, and `programs_mac.go` lists the programs it looks for.
+
 Map outlines come from Natural Earth and the US Census Bureau, by way of the `world-atlas` and `us-atlas` packages.
 
 ## License

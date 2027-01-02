@@ -131,7 +131,7 @@ func (c *callbook) step(now time.Time, on, battery, metered bool) {
 	case metered:
 		c.waiting = "The weekly update is waiting for a connection that Windows does not mark as metered."
 	case battery:
-		c.waiting = "The weekly update is waiting for the PC to be plugged in."
+		c.waiting = say("The weekly update is waiting for the PC to be plugged in.")
 	}
 	hold := c.waiting != "" || now.Before(c.retry)
 	c.mu.Unlock()

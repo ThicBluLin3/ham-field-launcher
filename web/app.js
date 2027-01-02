@@ -294,7 +294,7 @@ function editProgram(p, from) {
       programs = await api("program", { id: p.id || "", name: custom ? d.get("name") : "", path: d.get("path"), args: d.get("args"), dir: d.get("dir"), kits: d.getAll("kits"), hidden: d.has("hidden"), custom });
       redraw("launch"); if (tab === "pc") pcList();
     });
-  on("#browse", "click", async () => { const v = await api("browse", {}); if (v) { f.path.value = v; if (custom && !f.elements.name.value) f.elements.name.value = v.split("\\").pop().replace(/\.\w+$/, ""); } }, dlg);
+  on("#browse", "click", async () => { const v = await api("browse", {}); if (v) { f.path.value = v; if (custom && !f.elements.name.value) f.elements.name.value = v.split(/[\\/]/).pop().replace(/\.\w+$/, ""); } }, dlg);
   on("#del", "click", async () => { programs = await api("program/delete", { id: p.id }); dlg.close(); redraw("launch"); }, dlg);
   if (custom) api("apps").then(({ apps: l }) => {
     const s = $("#short", dlg); if (!s) return;

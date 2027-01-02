@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -57,7 +58,12 @@ func (s *server) weeklyCalls() bool {
 func (s *server) handler() http.Handler {
 	m := http.NewServeMux()
 	m.Handle("GET /", s.static)
-	m.HandleFunc("GET /hello", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ham-field-launcher " + version)) })
+	m.HandleFunc("GET /hello", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-HFL-Quiet", strconv.Itoa(int(idleTicks.Load())))
+		w.Write([]byte("ham-field-launcher " + version))
+	})
+	// The window says when it closes. Another one still open checks in again soon.
+	m.HandleFunc("POST /api/bye", s.free(func(r *http.Request) (any, error) { idleTicks.Store(quietTicks); return nil, nil }))
 
 	m.HandleFunc("GET /api/state", s.api(func(r *http.Request) (any, error) {
 		return map[string]any{"version": version, "dataDir": s.store.dir, "settings": s.store.Conf.Settings,
@@ -362,7 +368,7 @@ func (s *server) free(f func(*http.Request) (any, error)) http.HandlerFunc {
 		if err != nil {
 			log.Printf("%s: %v", r.URL.Path, err)
 			w.WriteHeader(http.StatusBadRequest)
-			v = map[string]string{"error": err.Error()}
+			v = map[string]string{"error": say(err.Error())}
 		}
 		json.NewEncoder(w).Encode(v)
 	}
